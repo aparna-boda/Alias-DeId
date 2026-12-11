@@ -222,18 +222,21 @@ Only aggregate metrics are published. Hand-labelled real samples stay out of the
 - The benchmark runs in the Benchmark workflow on GitHub Actions, which downloads the test split at run time; reports contain counts only, never document text.
 - Run with `--enforce-gate` to fail when BR-08 is not met. The gate is not enforced in CI until v0.2 is complete.
 
-**Baseline results (11 Dec 2026).** Gretel test split, 2,962 English documents. Neither configuration meets BR-08 yet.
+**Results so far (11 Dec 2026).** Gretel test split, 2,962 English documents. No configuration meets BR-08 yet.
 
 | Configuration | Names recall | Street-address recall | Overall recall | Precision |
 | --- | ---: | ---: | ---: | ---: |
 | Regex only | 0.8% | 0.0% | 6.6% | 85.3% |
 | Regex + Presidio (`en_core_web_lg`) | 68.8% | 4.4% | 23.9% | 66.1% |
+| + ADDRESS regex, USPS suffixes (regex only) | 1.4% | 73.9% | 15.4% | 80.7% |
+| + ADDRESS regex, USPS suffixes (regex + Presidio) | 68.7% | **81.5%** | 32.9% | 66.1% |
 
 What the baseline shows:
 
 - Regex does its job on structured identifiers: email 97.4%, SSN 90.8%. Phone (65.8%) and card numbers (47.4%) miss international and unusual formats.
 - Presidio lifts names from 0.8% to 68.8%, but single last names (31.5%) are often missed.
-- Street addresses are the biggest gap: 4.4% even with Presidio, which has no street-address recogniser.
+- Street addresses were the biggest gap: 4.4% even with Presidio, which has no street-address recogniser. An ADDRESS regex with the full USPS suffix list brought this to 81.5%. The remaining misses are a long tail of formats, plus template leftovers in the synthetic text such as `[Street Address]`, which no detector should be expected to catch.
+- Names (68.7%) are now the largest gap to the BR-08 target.
 - Many Gretel labels (dates, company, IDs, routing numbers, IP addresses) are outside BR-08; whether each must be masked is a policy question for the client.
 
 ## Operations

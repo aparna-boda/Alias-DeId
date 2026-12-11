@@ -117,7 +117,7 @@ Requirements come from the [business requirements document](docs/brd.md) written
 | BR-05 | Same borrower, same alias across files | Done, tested |
 | BR-06 | Complaint narratives scanned for missed identifiers | Regex done; NER optional; CFPB loader planned |
 | BR-07 | Financial identifiers detected and masked | Done for loan numbers, SSN, EIN, cards, accounts, phone, email |
-| BR-08 | At least 95% recall on names and addresses | Benchmark built; baseline names 68.8%, street addresses 4.4% ([details](docs/technical-spec.md#testing-and-accuracy-plan)) |
+| BR-08 | At least 95% recall on names and addresses | Benchmark built; names 68.7%, street addresses 81.5% (from 4.4%) ([details](docs/technical-spec.md#testing-and-accuracy-plan)) |
 | BR-09 – BR-11 | Two-person demask with audit log | Done, tested (Python API) |
 | BR-12 | Quarantine for bad records | Done, tested |
 | BR-13 | Reconciliation on every run | Done, tested |
@@ -127,7 +127,7 @@ Requirements come from the [business requirements document](docs/brd.md) written
 ## Roadmap
 
 - [x] **v0.1** Reference pipeline, policy, AES-SIV masking, regex detection, demask with audit, reconciliation, CI
-- [ ] **v0.2** ~~Accuracy benchmark~~ (done: names 68.8%, street addresses 4.4% with regex + Presidio) · street-address detector · name recall to 95% · CFPB loader
+- [ ] **v0.2** ~~Accuracy benchmark~~ (done) · ~~street-address detector~~ (4.4% → 81.5%) · name recall 68.7% → 95% · address long tail · CFPB loader
 - [ ] **v0.3** Spark job applying the same policy at 11M-row scale; Parquet output; results checked against the reference pipeline
 - [ ] **v0.4** Docker Compose with LocalStack S3 and Airflow DAG; quarantine and masked buckets
 - [ ] **v0.5** Re-identification controls: amount banding, small-group suppression
