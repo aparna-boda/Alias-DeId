@@ -120,13 +120,13 @@ Free text is scanned in two layers, and every detected span is replaced with `[K
 | ACCOUNT | 4–17 digits after a keyword: account, acct, a/c, loan, with optional "number", "no.", "#" or "ending in" | 30 |
 | PHONE | US formats, with optional +1, brackets, dots or dashes | 20 |
 
-**Layer 2: named entities (planned).** Microsoft Presidio running locally finds PERSON, LOCATION, US_BANK_NUMBER, US_DRIVER_LICENSE and IBAN_CODE, kept above a score threshold of 0.5 (to be tuned on the benchmark). No text leaves the environment, as the BRD requires. A self-hosted LLM pass is an option only if the benchmark shows Presidio misses too much.
+**Layer 2: named entities (in progress).** Microsoft Presidio running locally (spaCy model `en_core_web_lg` by default, set by `ALIAS_DEID_SPACY_MODEL`) finds PERSON, LOCATION, US_BANK_NUMBER, US_DRIVER_LICENSE and IBAN_CODE, kept above a score threshold of 0.5 (to be tuned on the benchmark). No text leaves the environment, as the BRD requires. A self-hosted LLM pass is an option only if the benchmark shows Presidio misses too much.
 
 **Overlap resolution.** When spans overlap, the higher-priority one wins, then the longer one. Regex spans outrank NER spans, because structured matches are more precise.
 
 **CFPB placeholders.** CFPB's own `XXXX` and `XX/XX/XXXX` masks and `{$500.00}` amounts are not matched, so they are not counted as detections.
 
-**Known limits.** The ACCOUNT rule can over-mask (for example a year after the word "loan"); the BRD accepts over-masking. Names in free text are not found until NER is added.
+**Known limits.** The ACCOUNT rule can over-mask (for example a year after the word "loan"); the BRD accepts over-masking. Regex alone does not find names. Presidio has no street-address recogniser, so street addresses need their own detector (planned in v0.2).
 
 ## Pipeline stages
 
@@ -206,12 +206,20 @@ Correctness is tested on every push; accuracy is measured against labelled data.
 | Unit | Masking round trip, determinism, domains, tampering, key rotation; each regex rule; Luhn; cleaning rules; policy validation | Fixed strings | Built |
 | End-to-end | Full run: reconciliation, no raw names or addresses in output or logs, joins across files, quarantine reasons, dropped columns | Synthetic PPP-shaped files with injected mess | Built |
 | CLI smoke | keygen, sample, run on 2,000 synthetic rows | Synthetic | Built (CI) |
-| Accuracy benchmark | Precision and recall per PII type; **pass bar: recall ≥ 95% for names and addresses** (BR-08) | Gretel synthetic finance PII (55,940 labelled documents, Apache 2.0) | Planned v0.2 |
+| Accuracy benchmark | Precision and recall per PII type; **pass bar: recall ≥ 95% for names and addresses** (BR-08) | Gretel synthetic finance PII (55,940 labelled documents, Apache 2.0), English test split | Built: `alias-deid bench`, Benchmark workflow |
 | Real-data check | Recall on hand-labelled samples, reviewed by a person | ~300 PPP rows, ~200 CFPB narratives | Planned v0.2 |
 | Parity | Spark output equals reference pipeline output on the same sample, byte for byte | Synthetic + PPP sample | Planned v0.3 |
 | Scale | Run time and cost for the full ~11M PPP rows | Real PPP | Planned v0.3 |
 
 Only aggregate metrics are published. Hand-labelled real samples stay out of the repository.
+
+**How the benchmark scores (built).** Scoring is label-agnostic, because what matters for privacy is whether personal data was masked, not which label the detector gave it.
+
+- A labelled span counts as **caught** when at least 80% of its characters fall inside predicted spans (`--coverage` changes this).
+- **Recall** is reported per Gretel label; the BR-08 gate groups `name`, `first_name` and `last_name` as *names*, and `street_address` on its own.
+- **Precision** is the share of predicted spans that overlap any labelled span. Gretel also labels some non-personal values (company, date, time), so precision is measured against all labels.
+- The benchmark runs in the Benchmark workflow on GitHub Actions, which downloads the test split at run time; reports contain counts only, never document text.
+- Run with `--enforce-gate` to fail when BR-08 is not met. The gate is not enforced in CI until v0.2 is complete.
 
 ## Operations
 
@@ -237,7 +245,7 @@ The pipeline runs monthly and must finish before the 5th (NFR-01). Scheduling an
 | BR-05 | AES-SIV + domains + normalisation | `test_same_value_same_alias`, `test_end_to_end` | Built |
 | BR-06 | `scan_text` + regex; NER planned | `test_detect.py` | Partly built |
 | BR-07 | Regex rules; LoanNumber masked | `test_detect.py` | Built |
-| BR-08 | Accuracy benchmark | — | Planned v0.2 |
+| BR-08 | `bench.py` gate (recall ≥ 95% for names, street addresses) | `test_bench.py` | Benchmark built; gate not yet met |
 | BR-09 | `DemaskService` | `test_two_person_reveal` | Built |
 | BR-10 | Self-approval and approver checks | `test_self_approval_denied` | Built |
 | BR-11 | Audit log | `test_demask.py` | Built |

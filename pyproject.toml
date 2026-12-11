@@ -17,6 +17,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
 ner = ["presidio-analyzer>=2.2"]
+bench = ["pyarrow>=15", "huggingface_hub>=0.23"]
 
 [project.scripts]
 alias-deid = "alias_deid.cli:main"

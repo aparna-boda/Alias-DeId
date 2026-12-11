@@ -88,12 +88,23 @@ class PresidioDetector:
 
     ENTITIES = ("PERSON", "LOCATION", "US_BANK_NUMBER", "US_DRIVER_LICENSE", "IBAN_CODE")
 
-    def __init__(self, score_threshold: float = 0.5) -> None:
+    def __init__(self, score_threshold: float = 0.5, model: str | None = None) -> None:
+        """model: a spaCy model name; defaults to $ALIAS_DEID_SPACY_MODEL or en_core_web_lg."""
         try:
             from presidio_analyzer import AnalyzerEngine
+            from presidio_analyzer.nlp_engine import NlpEngineProvider
         except ImportError as exc:  # pragma: no cover
             raise RuntimeError("install the NER extra: pip install 'alias-deid[ner]'") from exc
-        self._engine = AnalyzerEngine()
+        import os
+
+        model = model or os.environ.get("ALIAS_DEID_SPACY_MODEL", "en_core_web_lg")
+        nlp = NlpEngineProvider(
+            nlp_configuration={
+                "nlp_engine_name": "spacy",
+                "models": [{"lang_code": "en", "model_name": model}],
+            }
+        ).create_engine()
+        self._engine = AnalyzerEngine(nlp_engine=nlp, supported_languages=["en"])
         self._threshold = score_threshold
 
     def detect(self, text: str) -> list[Span]:  # pragma: no cover - needs model download

@@ -64,6 +64,10 @@ alias-deid run data/sample/*.csv --out output
 
 # 4. Scrub free text
 echo "Call me at 555-201-7788, acct ending in 4417" | alias-deid scrub
+
+# 5. Measure detection accuracy on the Gretel labelled set (needs internet)
+pip install -e ".[bench,ner]" && python -m spacy download en_core_web_lg
+alias-deid bench --download --detectors regex,presidio
 ```
 
 Example run on 5,000 synthetic loans split across two overlapping files:
@@ -113,7 +117,7 @@ Requirements come from the [business requirements document](docs/brd.md) written
 | BR-05 | Same borrower, same alias across files | Done, tested |
 | BR-06 | Complaint narratives scanned for missed identifiers | Regex done; NER optional; CFPB loader planned |
 | BR-07 | Financial identifiers detected and masked | Done for loan numbers, SSN, EIN, cards, accounts, phone, email |
-| BR-08 | At least 95% recall on names and addresses | Benchmark planned (Gretel labelled set) |
+| BR-08 | At least 95% recall on names and addresses | Benchmark built (`alias-deid bench`, Benchmark workflow); gate not yet met |
 | BR-09 – BR-11 | Two-person demask with audit log | Done, tested (Python API) |
 | BR-12 | Quarantine for bad records | Done, tested |
 | BR-13 | Reconciliation on every run | Done, tested |

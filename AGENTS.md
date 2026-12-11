@@ -20,7 +20,8 @@ src/alias_deid/
   demask.py           two-person unmasking with audit log
   logs.py             allow-list JSON logger
   sample.py           synthetic PPP-shaped data with injected mess
-  cli.py              keygen, sample, run, scrub
+  bench.py            accuracy benchmark on Gretel-format labelled data (BR-08 gate)
+  cli.py              keygen, sample, run, scrub, bench
 tests/                pytest; synthetic data only
 docs/                 BRD, technical spec, PII classification matrix
 ```
@@ -34,6 +35,7 @@ ruff check . && ruff format .    # lint + format (CI fails on either)
 eval "$(alias-deid keygen --key-id dev)"
 alias-deid sample --rows 2000 --out data/sample
 alias-deid run data/sample/*.csv --out output
+alias-deid bench --download --detectors regex,presidio   # needs internet + .[bench,ner]
 ```
 
 Run `ruff check .`, `ruff format --check .` and `pytest -q` before every commit. All three must pass.

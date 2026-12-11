@@ -1,0 +1,151 @@
+"""Benchmark scoring tests. All documents are invented, in Gretel's format."""
+
+import json
+
+import pytest
+
+from alias_deid import bench
+from alias_deid.cli import main
+from alias_deid.detect import RegexDetector, Span
+
+
+def doc(*parts, language="English", as_json=False):
+    """Build a record from (text, label-or-None) parts so offsets are always right."""
+    text, spans, pos = "", [], 0
+    for chunk, label in parts:
+        if label:
+            spans.append({"start": pos, "end": pos + len(chunk), "label": label})
+        text += chunk
+        pos += len(chunk)
+    return {
+        "generated_text": text,
+        "language": language,
+        "pii_spans": json.dumps(spans) if as_json else spans,
+    }
+
+
+ROWS = [
+    doc(
+        ("Dear ", None),
+        ("Maria Alvarez", "name"),
+        (", contact ", None),
+        ("m.alvarez@example.com", "email"),
+        (" or ", None),
+        ("(555) 201-7788", "phone_number"),
+        (".", None),
+    ),
+    doc(
+        ("Card ", None),
+        ("4111 1111 1111 1111", "credit_card_number"),
+        (" was billed at ", None),
+        ("12 Harbor Lane", "street_address"),
+        (".", None),
+        as_json=True,
+    ),
+    doc(("Hola ", None), ("Juan Pérez", "name"), language="Spanish"),
+]
+
+
+def test_parse_spans_accepts_list_and_json_string():
+    a = bench.parse_spans([{"start": 0, "end": 3, "label": "name"}])
+    b = bench.parse_spans('[{"start": 0, "end": 3, "label": "name"}]')
+    assert a == b == (bench.GoldSpan(0, 3, "name"),)
+    assert bench.parse_spans(None) == ()
+    assert bench.parse_spans("") == ()
+
+
+def test_language_filter():
+    assert len(list(bench.records_from_rows(ROWS, language="English"))) == 2
+    assert len(list(bench.records_from_rows(ROWS, language=None))) == 3
+
+
+def test_regex_baseline_scores():
+    records = bench.records_from_rows(ROWS, language="English")
+    report = bench.evaluate(records, [RegexDetector()])
+
+    assert report.documents == 2
+    labels = report.labels
+    # Structured identifiers are caught by regex
+    assert labels["email"]["recall"] == 1.0
+    assert labels["phone_number"]["recall"] == 1.0
+    assert labels["credit_card_number"]["recall"] == 1.0
+    # Names and addresses need NER: regex alone misses them
+    assert labels["name"]["recall"] == 0.0
+    assert labels["street_address"]["recall"] == 0.0
+    # BR-08 gate fails on regex alone
+    assert report.gate["names"]["passed"] is False
+    assert report.gate_passed is False
+    # Every predicted span hits a labelled span
+    assert report.precision == 1.0
+
+
+class FakeNer:
+    """Stands in for Presidio: marks given substrings as PERSON / LOCATION."""
+
+    def __init__(self, targets):
+        self.targets = targets
+
+    def detect(self, text):
+        out = []
+        for t, kind in self.targets:
+            i = text.find(t)
+            if i >= 0:
+                out.append(Span(i, i + len(t), kind, 10))
+        return out
+
+
+def test_gate_passes_when_names_and_addresses_caught():
+    ner = FakeNer([("Maria Alvarez", "PERSON"), ("12 Harbor Lane", "LOCATION")])
+    report = bench.evaluate(bench.records_from_rows(ROWS), [RegexDetector(), ner])
+    # BR-08 gate passes once names and addresses are caught
+    assert report.gate["names"]["recall"] == 1.0
+    assert report.gate["street_address"]["recall"] == 1.0
+    assert report.gate_passed is True
+    assert report.overall_recall == 1.0
+
+
+def test_partial_coverage_below_threshold_is_a_miss():
+    ner = FakeNer([("Maria", "PERSON")])  # 5 of 13 characters
+    report = bench.evaluate(bench.records_from_rows(ROWS), [ner])
+    assert report.labels["name"]["caught"] == 0
+    loose = bench.evaluate(bench.records_from_rows(ROWS), [ner], coverage=0.3)
+    assert loose.labels["name"]["caught"] == 1
+
+
+def test_false_positive_lowers_precision():
+    rows = [doc(("Invoice ", None), ("Acme Ltd", "company"), (" paid on account 77881234.", None))]
+    report = bench.evaluate(bench.records_from_rows(rows), [RegexDetector()])
+    assert report.predicted_spans == 1
+    assert report.precision == 0.0
+
+
+def test_limit():
+    report = bench.evaluate(
+        bench.records_from_rows(ROWS, language=None), [RegexDetector()], limit=1
+    )
+    assert report.documents == 1
+
+
+def test_report_has_no_document_text(tmp_path):
+    report = bench.evaluate(bench.records_from_rows(ROWS), [RegexDetector()])
+    j, m = bench.write_report(report, tmp_path, "bench_regex")
+    blob = (j.read_text() + m.read_text()).lower()
+    for secret in ("maria", "alvarez", "example.com", "4111", "harbor"):
+        assert secret not in blob
+    assert "| names |" in m.read_text()
+
+
+def test_cli_bench_on_local_jsonl(tmp_path, capsys):
+    data = tmp_path / "gretel_sample.jsonl"
+    data.write_text("\n".join(json.dumps(r) for r in ROWS))
+    code = main(["bench", "--data", str(data), "--out", str(tmp_path / "out")])
+    assert code == 0
+    assert "PII detection benchmark" in capsys.readouterr().out
+    assert (tmp_path / "out" / "bench_regex.json").exists()
+    # With the gate enforced, regex alone fails BR-08
+    assert main(["bench", "--data", str(data), "--enforce-gate", "--out", str(tmp_path)]) == 1
+
+
+def test_unknown_detector():
+    with pytest.raises(ValueError):
+        bench.build_detectors(["gpt"])

@@ -1,4 +1,4 @@
-"""Command line: keygen, sample, run, scrub."""
+"""Command line: keygen, sample, run, scrub, bench."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import logs
+from . import bench, logs
 from .detect import scrub_text
 from .keys import KeyRing, KeyRingError, generate_key
 from .masking import Masker
@@ -62,6 +62,30 @@ def cmd_scrub(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bench(args: argparse.Namespace) -> int:
+    if args.download:
+        paths = bench.download(split=args.split)
+    elif args.data:
+        paths = [Path(p) for p in args.data]
+    else:
+        print("error: give --data FILES or --download", file=sys.stderr)
+        return 2
+    rows = bench.load_jsonl(paths) if paths[0].suffix == ".jsonl" else bench.load_parquet(paths)
+    language = None if args.language == "all" else args.language
+    names = [n.strip() for n in args.detectors.split(",") if n.strip()]
+    report = bench.evaluate(
+        bench.records_from_rows(rows, language=language),
+        bench.build_detectors(names),
+        coverage=args.coverage,
+        language=args.language,
+        detector_names=names,
+        limit=args.limit,
+    )
+    _, md = bench.write_report(report, Path(args.out), "bench_" + "_".join(names))
+    print(md.read_text())
+    return 0 if (report.gate_passed or not args.enforce_gate) else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="alias-deid", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
@@ -81,6 +105,18 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--policy", default="ppp")
     r.add_argument("--out", default="output")
     r.set_defaults(func=cmd_run)
+
+    b = sub.add_parser("bench", help="measure detection recall/precision on labelled data")
+    b.add_argument("--data", nargs="+", help="local .parquet or .jsonl files in Gretel format")
+    b.add_argument("--download", action="store_true", help=f"download {bench.DATASET_ID}")
+    b.add_argument("--split", default="test")
+    b.add_argument("--language", default="English", help="a language name, or 'all'")
+    b.add_argument("--detectors", default="regex", help="comma list: regex,presidio")
+    b.add_argument("--coverage", type=float, default=0.8)
+    b.add_argument("--limit", type=int, default=None)
+    b.add_argument("--out", default="output/bench")
+    b.add_argument("--enforce-gate", action="store_true", help="exit 1 if BR-08 gate fails")
+    b.set_defaults(func=cmd_bench)
 
     c = sub.add_parser("scrub", help="mask PII in free text read from stdin")
     c.set_defaults(func=cmd_scrub)

@@ -1,0 +1,275 @@
+"""Accuracy benchmark for free-text PII detection (BRD BR-08).
+
+Scores the detectors against a labelled dataset in the format of Gretel's
+synthetic finance PII set (gretelai/synthetic_pii_finance_multilingual):
+each record has `generated_text`, `language` and `pii_spans`, where
+`pii_spans` is a list (or a JSON string of a list) of
+`{"start": int, "end": int, "label": str}`.
+
+How it scores
+-------------
+What matters for privacy is whether personal data ended up masked, not which
+label the detector gave it. So scoring is label-agnostic:
+
+- A gold span is **caught** when at least `coverage` (default 0.8) of its
+  characters fall inside the union of predicted spans.
+- **Recall** per gold label = caught / total.
+- **Precision** = share of predicted spans that overlap any gold span.
+  Gretel labels some non-personal values too (company, date, time), so
+  precision is measured against all labels.
+
+The gate (BR-08) requires recall >= 0.95 for names and street addresses.
+Only aggregate counts are reported; no text from the dataset is written out.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .detect import Detector, RegexDetector, resolve_overlaps
+
+DATASET_ID = "gretelai/synthetic_pii_finance_multilingual"
+
+# BRD BR-08: these labels must reach the recall target.
+GATE_LABELS = {
+    "names": ("name", "first_name", "last_name"),
+    "street_address": ("street_address",),
+}
+GATE_RECALL = 0.95
+
+
+@dataclass(frozen=True)
+class GoldSpan:
+    start: int
+    end: int
+    label: str
+
+
+@dataclass(frozen=True)
+class Record:
+    text: str
+    language: str
+    spans: tuple[GoldSpan, ...]
+
+
+@dataclass
+class LabelScore:
+    label: str
+    total: int = 0
+    caught: int = 0
+
+    @property
+    def recall(self) -> float:
+        return self.caught / self.total if self.total else 0.0
+
+
+@dataclass
+class BenchReport:
+    detectors: list[str]
+    language: str
+    documents: int
+    coverage: float
+    labels: dict[str, dict] = field(default_factory=dict)
+    predicted_spans: int = 0
+    predicted_matching_gold: int = 0
+    predicted_by_kind: dict[str, int] = field(default_factory=dict)
+    precision: float = 0.0
+    overall_recall: float = 0.0
+    gate: dict[str, dict] = field(default_factory=dict)
+    gate_passed: bool = False
+
+
+def parse_spans(raw) -> tuple[GoldSpan, ...]:
+    """Accept a list of dicts or a JSON string of one."""
+    if raw is None:
+        return ()
+    if isinstance(raw, str):
+        raw = json.loads(raw) if raw.strip() else []
+    spans = []
+    for s in raw:
+        if isinstance(s, str):
+            s = json.loads(s)
+        spans.append(GoldSpan(int(s["start"]), int(s["end"]), str(s["label"])))
+    return tuple(spans)
+
+
+def records_from_rows(rows: Iterable[dict], language: str | None = "English") -> Iterator[Record]:
+    for row in rows:
+        lang = row.get("language") or ""
+        if language and lang != language:
+            continue
+        text = row.get("generated_text") or ""
+        if text:
+            yield Record(text, lang, parse_spans(row.get("pii_spans")))
+
+
+def load_parquet(paths: Sequence[Path]) -> Iterator[dict]:
+    try:
+        import pyarrow.parquet as pq
+    except ImportError as exc:  # pragma: no cover
+        raise RuntimeError("install the bench extra: pip install 'alias-deid[bench]'") from exc
+    cols = ["generated_text", "language", "pii_spans"]
+    for p in paths:
+        yield from pq.read_table(p, columns=cols).to_pylist()
+
+
+def load_jsonl(paths: Sequence[Path]) -> Iterator[dict]:
+    for p in paths:
+        with Path(p).open(encoding="utf-8") as fh:
+            for line in fh:
+                if line.strip():
+                    yield json.loads(line)
+
+
+def download(split: str = "test", cache_dir: Path | None = None) -> list[Path]:  # pragma: no cover
+    """Download the dataset's parquet files for one split from Hugging Face."""
+    try:
+        from huggingface_hub import snapshot_download
+    except ImportError as exc:
+        raise RuntimeError("install the bench extra: pip install 'alias-deid[bench]'") from exc
+    root = Path(
+        snapshot_download(
+            DATASET_ID,
+            repo_type="dataset",
+            allow_patterns=[f"*{split}*.parquet"],
+            cache_dir=str(cache_dir) if cache_dir else None,
+        )
+    )
+    files = sorted(p for p in root.rglob("*.parquet") if split in p.name)
+    if not files:
+        raise RuntimeError(f"no parquet files for split {split!r} in {DATASET_ID}")
+    return files
+
+
+def _covered(span: GoldSpan, predicted: list[tuple[int, int]]) -> int:
+    covered = 0
+    for s, e in predicted:
+        lo, hi = max(span.start, s), min(span.end, e)
+        if hi > lo:
+            covered += hi - lo
+    return covered
+
+
+def evaluate(
+    records: Iterable[Record],
+    detectors: Sequence[Detector],
+    coverage: float = 0.8,
+    language: str = "English",
+    detector_names: Sequence[str] = ("regex",),
+    limit: int | None = None,
+) -> BenchReport:
+    scores: dict[str, LabelScore] = {}
+    by_kind: Counter[str] = Counter()
+    n_docs = n_pred = n_pred_ok = 0
+
+    for rec in records:
+        if limit is not None and n_docs >= limit:
+            break
+        n_docs += 1
+        pred = resolve_overlaps(s for d in detectors for s in d.detect(rec.text))
+        intervals = [(p.start, p.end) for p in pred]
+        for p in pred:
+            by_kind[p.kind] += 1
+            n_pred += 1
+            if any(p.start < g.end and g.start < p.end for g in rec.spans):
+                n_pred_ok += 1
+        for g in rec.spans:
+            if g.end <= g.start:
+                continue
+            sc = scores.setdefault(g.label, LabelScore(g.label))
+            sc.total += 1
+            if _covered(g, intervals) >= coverage * (g.end - g.start):
+                sc.caught += 1
+
+    report = BenchReport(
+        detectors=list(detector_names),
+        language=language or "all",
+        documents=n_docs,
+        coverage=coverage,
+        predicted_spans=n_pred,
+        predicted_matching_gold=n_pred_ok,
+        predicted_by_kind=dict(by_kind.most_common()),
+        precision=round(n_pred_ok / n_pred, 4) if n_pred else 0.0,
+    )
+    total = sum(s.total for s in scores.values())
+    caught = sum(s.caught for s in scores.values())
+    report.overall_recall = round(caught / total, 4) if total else 0.0
+    report.labels = {
+        k: {"total": v.total, "caught": v.caught, "recall": round(v.recall, 4)}
+        for k, v in sorted(scores.items(), key=lambda kv: -kv[1].total)
+    }
+    for group, labels in GATE_LABELS.items():
+        t = sum(scores[lbl].total for lbl in labels if lbl in scores)
+        c = sum(scores[lbl].caught for lbl in labels if lbl in scores)
+        r = c / t if t else 0.0
+        report.gate[group] = {
+            "total": t,
+            "caught": c,
+            "recall": round(r, 4),
+            "target": GATE_RECALL,
+            "passed": bool(t) and r >= GATE_RECALL,
+        }
+    report.gate_passed = all(g["passed"] for g in report.gate.values())
+    return report
+
+
+def to_markdown(report: BenchReport) -> str:
+    lines = [
+        f"## PII detection benchmark — {' + '.join(report.detectors)}",
+        "",
+        (
+            f"{report.documents:,} {report.language} documents · span caught when "
+            f"≥ {report.coverage:.0%} of its characters are masked"
+        ),
+        "",
+        "| Gate (BR-08) | Spans | Caught | Recall | Target | Result |",
+        "| --- | ---: | ---: | ---: | ---: | --- |",
+    ]
+    for name, g in report.gate.items():
+        result = "pass" if g["passed"] else "fail"
+        lines.append(
+            f"| {name} | {g['total']:,} | {g['caught']:,} | {g['recall']:.1%} | "
+            f"{g['target']:.0%} | {result} |"
+        )
+    lines += [
+        "",
+        (
+            f"Overall recall {report.overall_recall:.1%} · precision {report.precision:.1%} "
+            f"({report.predicted_matching_gold:,} of {report.predicted_spans:,} predicted spans "
+            "overlap a labelled span)"
+        ),
+        "",
+        "| Label | Spans | Caught | Recall |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for label, s in report.labels.items():
+        lines.append(f"| {label} | {s['total']:,} | {s['caught']:,} | {s['recall']:.1%} |")
+    return "\n".join(lines) + "\n"
+
+
+def write_report(report: BenchReport, out_dir: Path, name: str) -> tuple[Path, Path]:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    j = out_dir / f"{name}.json"
+    m = out_dir / f"{name}.md"
+    j.write_text(json.dumps(asdict(report), indent=2))
+    m.write_text(to_markdown(report))
+    return j, m
+
+
+def build_detectors(names: Sequence[str]) -> list[Detector]:
+    detectors: list[Detector] = []
+    for n in names:
+        if n == "regex":
+            detectors.append(RegexDetector())
+        elif n == "presidio":
+            from .detect import PresidioDetector
+
+            detectors.append(PresidioDetector())
+        else:
+            raise ValueError(f"unknown detector {n!r}; use regex or presidio")
+    return detectors
