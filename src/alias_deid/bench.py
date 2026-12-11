@@ -126,7 +126,12 @@ def load_jsonl(paths: Sequence[Path]) -> Iterator[dict]:
 
 
 def download(split: str = "test", cache_dir: Path | None = None) -> list[Path]:  # pragma: no cover
-    """Download the dataset's parquet files for one split from Hugging Face."""
+    """Download one split's parquet file from Hugging Face.
+
+    The dataset also ships per-language and 'combined' copies of each split
+    (e.g. English_test-*.parquet, combined_test-*.parquet). Only the main
+    file data/<split>-*.parquet is used, so no document is counted twice.
+    """
     try:
         from huggingface_hub import snapshot_download
     except ImportError as exc:
@@ -135,11 +140,11 @@ def download(split: str = "test", cache_dir: Path | None = None) -> list[Path]: 
         snapshot_download(
             DATASET_ID,
             repo_type="dataset",
-            allow_patterns=[f"*{split}*.parquet"],
+            allow_patterns=[f"data/{split}-*.parquet"],
             cache_dir=str(cache_dir) if cache_dir else None,
         )
     )
-    files = sorted(p for p in root.rglob("*.parquet") if split in p.name)
+    files = sorted(root.glob(f"data/{split}-*.parquet"))
     if not files:
         raise RuntimeError(f"no parquet files for split {split!r} in {DATASET_ID}")
     return files
