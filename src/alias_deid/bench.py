@@ -25,6 +25,7 @@ Only aggregate counts are reported; no text from the dataset is written out.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
@@ -81,6 +82,7 @@ class BenchReport:
     overall_recall: float = 0.0
     gate: dict[str, dict] = field(default_factory=dict)
     gate_passed: bool = False
+    miss_shapes: dict[str, int] = field(default_factory=dict)
 
 
 def parse_spans(raw) -> tuple[GoldSpan, ...]:
@@ -150,6 +152,20 @@ def download(split: str = "test", cache_dir: Path | None = None) -> list[Path]: 
     return files
 
 
+def shape(text: str) -> str:
+    """Describe a string's format without its content.
+
+    Digit runs become 9 repeated (up to 6), words become Aa / a / A, and
+    punctuation and spacing are kept: "742 Evergreen Terrace, IL" -> "999 Aa Aa, A".
+    """
+    out = re.sub(r"\d+", lambda m: "9" * min(len(m.group()), 6), text)
+    out = re.sub(r"[A-ZÀ-Ý][a-zà-ÿ'’-]+", "Aa", out)
+    out = re.sub(r"[A-ZÀ-Ý]{2,}", "A", out)
+    out = re.sub(r"[a-zà-ÿ'’-]+", "a", out)
+    out = re.sub(r"[A-ZÀ-Ý]", "A", out)
+    return out.replace("\n", "⏎")
+
+
 def _covered(span: GoldSpan, predicted: list[tuple[int, int]]) -> int:
     covered = 0
     for s, e in predicted:
@@ -166,10 +182,12 @@ def evaluate(
     language: str = "English",
     detector_names: Sequence[str] = ("regex",),
     limit: int | None = None,
+    miss_label: str | None = None,
 ) -> BenchReport:
     scores: dict[str, LabelScore] = {}
     by_kind: Counter[str] = Counter()
     n_docs = n_pred = n_pred_ok = 0
+    miss_shapes: Counter[str] = Counter()
 
     for rec in records:
         if limit is not None and n_docs >= limit:
@@ -187,8 +205,12 @@ def evaluate(
                 continue
             sc = scores.setdefault(g.label, LabelScore(g.label))
             sc.total += 1
-            if _covered(g, intervals) >= coverage * (g.end - g.start):
+            got = _covered(g, intervals)
+            if got >= coverage * (g.end - g.start):
                 sc.caught += 1
+            elif g.label == miss_label:
+                part = "none" if got == 0 else "partial"
+                miss_shapes[f"{part:7} {shape(rec.text[g.start : g.end])}"] += 1
 
     report = BenchReport(
         detectors=list(detector_names),
@@ -219,6 +241,7 @@ def evaluate(
             "passed": bool(t) and r >= GATE_RECALL,
         }
     report.gate_passed = all(g["passed"] for g in report.gate.values())
+    report.miss_shapes = dict(miss_shapes.most_common(40))
     return report
 
 
@@ -253,6 +276,10 @@ def to_markdown(report: BenchReport) -> str:
     ]
     for label, s in report.labels.items():
         lines.append(f"| {label} | {s['total']:,} | {s['caught']:,} | {s['recall']:.1%} |")
+    if report.miss_shapes:
+        lines += ["", "Most common shapes of missed spans (no content, format only):", "", "```"]
+        lines += [f"{n:5}  {s}" for s, n in report.miss_shapes.items()]
+        lines.append("```")
     return "\n".join(lines) + "\n"
 
 

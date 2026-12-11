@@ -33,7 +33,7 @@ jobs:
         run: alias-deid bench --download --detectors regex --out output/bench | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Regex + Presidio
-        run: alias-deid bench --download --detectors regex,presidio --out output/bench | tee -a "$GITHUB_STEP_SUMMARY"
+        run: alias-deid bench --download --detectors regex,presidio --miss-shapes street_address --out output/bench | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:

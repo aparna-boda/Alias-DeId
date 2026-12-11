@@ -80,6 +80,7 @@ def cmd_bench(args: argparse.Namespace) -> int:
         language=args.language,
         detector_names=names,
         limit=args.limit,
+        miss_label=args.miss_shapes,
     )
     _, md = bench.write_report(report, Path(args.out), "bench_" + "_".join(names))
     print(md.read_text())
@@ -115,6 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--coverage", type=float, default=0.8)
     b.add_argument("--limit", type=int, default=None)
     b.add_argument("--out", default="output/bench")
+    b.add_argument("--miss-shapes", metavar="LABEL", help="list format shapes of missed spans")
     b.add_argument("--enforce-gate", action="store_true", help="exit 1 if BR-08 gate fails")
     b.set_defaults(func=cmd_bench)
 

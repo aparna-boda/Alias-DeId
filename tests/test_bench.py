@@ -150,3 +150,18 @@ def test_cli_bench_on_local_jsonl(tmp_path, capsys):
 def test_unknown_detector():
     with pytest.raises(ValueError):
         bench.build_detectors(["gpt"])
+
+
+def test_shape_hides_content():
+    assert bench.shape("742 Evergreen Terrace, Springfield, IL 62704") == "999 Aa Aa, Aa, A 99999"
+    assert bench.shape("Apt 4b\nNew York") == "Aa 9a⏎Aa Aa"
+
+
+def test_miss_shapes_reported_without_text(tmp_path):
+    rows = [doc(("Visit ", None), ("Flat 2, Rose Court", "street_address"), (" soon", None))]
+    report = bench.evaluate(
+        bench.records_from_rows(rows), [RegexDetector()], miss_label="street_address"
+    )
+    assert report.miss_shapes == {"none    Aa 9, Aa Aa": 1}
+    _, m = bench.write_report(report, tmp_path, "x")
+    assert "Rose" not in m.read_text()
