@@ -39,3 +39,54 @@ def test_scrub_is_deterministic(masker):
     a, _ = scrub_text("call 555-123-4567", masker)
     b, _ = scrub_text("call 555-123-4567", masker)
     assert a == b
+
+
+def address_spans(text):
+    spans = resolve_overlaps(RegexDetector().detect(text))
+    return [text[s.start : s.end] for s in spans if s.kind == "ADDRESS"]
+
+
+def test_us_street_address_with_city_state_zip():
+    # BR-08: street addresses are detected, including city, state and ZIP
+    assert address_spans("Send it to 742 Evergreen Terrace, Springfield, IL 62704 today.") == [
+        "742 Evergreen Terrace, Springfield, IL 62704"
+    ]
+    assert address_spans("Ship to 55 W. 46th St., Suite 1200, New York, NY 10036-4105.") == [
+        "55 W. 46th St., Suite 1200, New York, NY 10036-4105"
+    ]
+
+
+def test_other_address_formats():
+    assert address_spans("Office: 12 High Street, London SW1A 1AA.") == [
+        "12 High Street, London SW1A 1AA"
+    ]
+    assert address_spans("Mail: PO Box 4417, Austin, TX 78701") == ["PO Box 4417, Austin, TX 78701"]
+    assert address_spans("Kontakt: Hauptstraße 12, 10115 Berlin") == [
+        "Hauptstraße 12, 10115 Berlin"
+    ]
+    assert address_spans("Moved to 88 Cedar lane, Denver.") == ["88 Cedar lane, Denver"]
+
+
+def test_address_look_alikes_not_matched():
+    for text in (
+        "a 3 Way split of the fee",
+        "within 10 Business Days of notice",
+        "Section 3 Court rules apply",
+        "We sold 300 Main shares",
+        "On XX/XX/XXXX I paid {$500.00} at XXXX XXXX",
+    ):
+        assert address_spans(text) == [], text
+
+
+def test_address_outranks_phone_on_overlap():
+    # A ZIP+4 must not be split off as a phone number
+    text = "1 Elm St, Dover, DE 19901-1234"
+    spans = resolve_overlaps(RegexDetector().detect(text))
+    assert [s.kind for s in spans] == ["ADDRESS"]
+
+
+def test_scrub_masks_address(masker):
+    out, counts = scrub_text("Deliver to 9 Pine Road, Fresno, CA 93721.", masker)
+    assert "[ADDRESS:al1.k1." in out
+    assert "Pine Road" not in out and "93721" not in out
+    assert counts == {"ADDRESS": 1}

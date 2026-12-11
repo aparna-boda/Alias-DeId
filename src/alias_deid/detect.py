@@ -52,7 +52,54 @@ def luhn_ok(digits: str) -> bool:
 
 
 # (kind, pattern, priority). Higher priority wins when spans overlap.
+# --- Street addresses -------------------------------------------------------
+# Presidio has no street-address recogniser (benchmark baseline: 4.4% recall),
+# so addresses get their own patterns. A street needs a house number, at least
+# one name word and a street-type word ("Main Street"), which keeps phrases
+# like "3 Way split" or "10 Business Days" from matching. The city, state and
+# ZIP that often follow are included in the span, because they are part of
+# what identifies the address.
+_SUFFIX = (
+    r"(?i:Street|St|Avenue|Ave|Av|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|"
+    r"Place|Pl|Square|Sq|Terrace|Ter|Way|Parkway|Pkwy|Highway|Hwy|Circle|Cir|"
+    r"Trail|Trl|Plaza|Plz|Crescent|Cres|Close|Row|Alley|Aly|Path|Pike|Loop|Walk|"
+    r"Expressway|Expy|Freeway|Fwy|Gardens|Gdns|Grove|Mews|Hill|Heights|Hts|"
+    r"Point|Pt|Ridge|Run|Crossing|Xing|Center|Ctr|Park|Green|Turnpike|Tpke)\.?"
+)
+_NAME_WORD = r"(?:[A-Z][A-Za-z'.-]*|\d{1,3}(?:st|nd|rd|th))"
+_UNIT = (
+    r"(?:,?\s*(?:Apt|Apartment|Suite|Ste|Unit|Floor|Fl|Room|Rm|Bldg|Building|#)"
+    r"\.?\s*#?[A-Za-z0-9-]+)"
+)
+_CITY = r"[A-Z][A-Za-z.'-]+(?:\s[A-Z][A-Za-z.'-]+){0,2}"
+_US_TAIL = rf"(?:[,\n]\s*{_CITY},?\s+[A-Z]{{2}}\s+\d{{5}}(?:-\d{{4}})?)"
+_UK_POSTCODE = r"[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}"
+_UK_TAIL = rf"(?:[,\n]\s*{_CITY},?\s+{_UK_POSTCODE})"
+_CITY_TAIL = rf"(?:[,\n]\s*{_CITY}(?=[,.;:)\n]|\s+(?:and|or|is|was|to|in|for)\b|$))"
+_STREET = (
+    rf"\b\d{{1,6}}[A-Za-z]?(?:-\d{{1,6}})?\s+"
+    rf"(?:(?:N|S|E|W|NE|NW|SE|SW|North|South|East|West)\.?\s+)?"
+    rf"{_NAME_WORD}(?:\s+{_NAME_WORD}){{0,3}}\s+{_SUFFIX}"
+    rf"(?:\s+(?:N|S|E|W|NE|NW|SE|SW)\b\.?)?"
+    rf"{_UNIT}?(?:{_US_TAIL}|{_UK_TAIL}|{_CITY_TAIL})?"
+)
+# Continental style: "Hauptstraße 12", "Rue de Rivoli 45", "Via Roma 3, 00184 Roma"
+_EURO_STREET_WORD = (
+    r"(?:[A-ZÄÖÜ][a-zäöüß]+(?:straße|strasse|gasse|weg|platz|allee|ring|laan|straat|"
+    r"gracht|plein|gatan|vägen|gränd)"
+    r"|(?:Rue|Avenue|Boulevard|Via|Viale|Piazza|Corso|Calle|Avenida|Paseo|Plaza|Rua)"
+    r"(?:\s+(?:de|del|della|di|la|le|les|du|des|da|dos|von|van|der))*(?:\s+[A-ZÀ-Ý][\w'-]+){1,3})"
+)
+_EURO = (
+    rf"(?:\b\d{{1,4}},?\s+{_EURO_STREET_WORD}|{_EURO_STREET_WORD},?\s+\d{{1,4}}[a-z]?\b)"
+    rf"(?:,\s*\d{{4,5}}\s+{_CITY})?"
+)
+_PO_BOX = r"\bP\.?\s?O\.?\s*Box\s+\d{1,6}(?:{tail})?".replace("{tail}", _US_TAIL)
+
 _PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
+    ("ADDRESS", re.compile(_STREET), 32),
+    ("ADDRESS", re.compile(_EURO), 32),
+    ("ADDRESS", re.compile(_PO_BOX, re.IGNORECASE), 32),
     ("EMAIL", re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b"), 50),
     ("SSN", re.compile(r"\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b"), 45),
     ("CARD", re.compile(r"\b(?:\d[ -]?){12,18}\d\b"), 40),
@@ -78,6 +125,9 @@ class RegexDetector:
                     continue
                 if kind == "ACCOUNT":
                     spans.append(Span(m.start(1), m.end(1), kind, prio))
+                elif kind == "ADDRESS":
+                    end = m.start() + len(m.group().rstrip(".,; \n"))
+                    spans.append(Span(m.start(), end, kind, prio))
                 else:
                     spans.append(Span(m.start(), m.end(), kind, prio))
         return spans

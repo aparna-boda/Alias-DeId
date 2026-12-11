@@ -42,7 +42,7 @@ flowchart LR
 | **Policy-driven** | A TOML policy classifies every column (`public`, `internal`, `quasi_identifier`, `pii`, `special_category`) and assigns an action. It is an allow-list: unknown columns are dropped or stop the run. See the [PII classification matrix](docs/pii-classification.md). |
 | **Clean & quarantine** | Standardises dates, amounts, states and ZIP codes (restoring lost leading zeros). Bad rows go to quarantine with reason codes such as `missing:BorrowerName`, never to analysts. |
 | **Deterministic masking** | AES-SIV encryption, bound to a domain (`borrower_name`, `street_address`, ...). Same input, same alias; tampered aliases fail to decrypt. |
-| **Free-text scrubbing** | Emails, phone numbers, SSNs, EINs, Luhn-checked card numbers and account numbers are replaced with `[KIND:alias]`. CFPB's `XXXX` placeholders are left alone. Optional Microsoft Presidio adds names and locations, running locally. |
+| **Free-text scrubbing** | Emails, phone numbers, street addresses, SSNs, EINs, Luhn-checked card numbers and account numbers are replaced with `[KIND:alias]`. CFPB's `XXXX` placeholders are left alone. Optional Microsoft Presidio adds names and locations, running locally. |
 | **Controlled unmasking** | One record at a time, with a reason, approved by a second person. Every request, approval and denial is written to an audit log that never stores the revealed value. |
 | **Reconciliation** | Every run proves `rows in = rows out + rows quarantined + duplicates removed`, or fails. |
 | **PII-free logs** | Structured JSON logs with an allow-list of fields; anything else is written as `<redacted>`. |

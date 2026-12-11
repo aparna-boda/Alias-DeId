@@ -69,10 +69,11 @@ def test_regex_baseline_scores():
     assert labels["email"]["recall"] == 1.0
     assert labels["phone_number"]["recall"] == 1.0
     assert labels["credit_card_number"]["recall"] == 1.0
-    # Names and addresses need NER: regex alone misses them
+    # Street addresses have their own regex; names need NER
+    assert labels["street_address"]["recall"] == 1.0
     assert labels["name"]["recall"] == 0.0
-    assert labels["street_address"]["recall"] == 0.0
-    # BR-08 gate fails on regex alone
+    # BR-08 gate fails on regex alone because of names
+    assert report.gate["street_address"]["passed"] is True
     assert report.gate["names"]["passed"] is False
     assert report.gate_passed is False
     # Every predicted span hits a labelled span

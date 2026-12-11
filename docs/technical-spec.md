@@ -117,6 +117,7 @@ Free text is scanned in two layers, and every detected span is replaced with `[K
 | SSN | `NNN-NN-NNNN`, excluding invalid ranges (000, 666, 9xx) | 45 |
 | CARD | 13–19 digits with optional spaces or dashes, **and** a valid Luhn checksum | 40 |
 | EIN | `NN-NNNNNNN` | 35 |
+| ADDRESS | House number + at least one name word + street type (Street, Ave, Rd, Lane, ...), optional direction and unit, plus a following city/state/ZIP or UK postcode; PO boxes; continental forms (Hauptstraße 12, Rue de Rivoli 45) | 32 |
 | ACCOUNT | 4–17 digits after a keyword: account, acct, a/c, loan, with optional "number", "no.", "#" or "ending in" | 30 |
 | PHONE | US formats, with optional +1, brackets, dots or dashes | 20 |
 
@@ -126,7 +127,7 @@ Free text is scanned in two layers, and every detected span is replaced with `[K
 
 **CFPB placeholders.** CFPB's own `XXXX` and `XX/XX/XXXX` masks and `{$500.00}` amounts are not matched, so they are not counted as detections.
 
-**Known limits.** The ACCOUNT rule can over-mask (for example a year after the word "loan"); the BRD accepts over-masking. Regex alone does not find names. Presidio has no street-address recogniser, so street addresses need their own detector (planned in v0.2).
+**Known limits.** The ACCOUNT rule can over-mask (for example a year after the word "loan"); the BRD accepts over-masking. Regex alone does not find names. Presidio has no street-address recogniser, so street addresses have their own regex (ADDRESS). It requires a name word before the street type, so phrases like "3 Way split" do not match; it can still over-mask names such as "200 Data Center".
 
 ## Pipeline stages
 
