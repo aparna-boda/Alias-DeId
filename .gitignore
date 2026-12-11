@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# Data: never commit raw, masked, quarantined or demasked data
+data/
+output/
+*.csv
+*.parquet
+*.jsonl
+!tests/fixtures/*.csv
+
+# Keys: never commit encryption keys
+*.key
+keys/
+.env

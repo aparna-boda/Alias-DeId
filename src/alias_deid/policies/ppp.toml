@@ -1,0 +1,106 @@
+# PII classification policy for SBA PPP loan records.
+# Allow-list: only columns listed here can reach the output. A column that is
+# not listed is dropped ("drop") or stops the run ("fail"), so a schema change
+# upstream cannot leak a new personal field by accident.
+#
+# Actions:
+#   keep        pass through unchanged
+#   mask        replace with a deterministic, reversible alias (AES-SIV)
+#   zip3        keep the first 3 digits of a ZIP code (re-identification control, BRD C-02)
+#   drop        remove the column (data minimisation, BRD BR-14)
+#   scan_text   detect PII inside free text and mask each span
+#
+# domain: values in the same domain get the same alias, so they can be joined.
+
+dataset = "ppp"
+record_id = "LoanNumber"
+dedupe_key = "LoanNumber"
+unknown_columns = "drop"
+required = ["LoanNumber", "BorrowerName", "BorrowerState", "InitialApprovalAmount", "ServicingLenderName"]
+
+[columns.LoanNumber]
+classification = "quasi_identifier"
+action = "mask"
+domain = "loan_number"
+note = "Public and searchable on SBA records; masked by default until BRD Q-04 is answered"
+
+[columns.DateApproved]
+classification = "internal"
+action = "keep"
+
+[columns.BorrowerName]
+classification = "pii"
+action = "mask"
+domain = "borrower_name"
+note = "Sole proprietors' business names are personal names (BRD BR-02)"
+
+[columns.BorrowerAddress]
+classification = "pii"
+action = "mask"
+domain = "street_address"
+
+[columns.BorrowerCity]
+classification = "quasi_identifier"
+action = "keep"
+
+[columns.BorrowerState]
+classification = "public"
+action = "keep"
+
+[columns.BorrowerZip]
+classification = "quasi_identifier"
+action = "zip3"
+
+[columns.LoanStatus]
+classification = "internal"
+action = "keep"
+
+[columns.InitialApprovalAmount]
+classification = "quasi_identifier"
+action = "keep"
+
+[columns.CurrentApprovalAmount]
+classification = "quasi_identifier"
+action = "keep"
+
+[columns.ServicingLenderName]
+classification = "public"
+action = "keep"
+note = "Lenders must stay readable for lender comparison (BRD BR-04)"
+
+[columns.ServicingLenderState]
+classification = "public"
+action = "keep"
+
+[columns.OriginatingLender]
+classification = "public"
+action = "keep"
+
+[columns.JobsReported]
+classification = "quasi_identifier"
+action = "keep"
+
+[columns.NAICSCode]
+classification = "quasi_identifier"
+action = "keep"
+
+[columns.BusinessType]
+classification = "internal"
+action = "keep"
+
+[columns.Race]
+classification = "special_category"
+action = "drop"
+note = "Not needed for lender-risk analysis; dropping beats masking"
+
+[columns.Ethnicity]
+classification = "special_category"
+action = "drop"
+
+[columns.Gender]
+classification = "special_category"
+action = "drop"
+
+[columns.Veteran]
+classification = "special_category"
+action = "drop"
