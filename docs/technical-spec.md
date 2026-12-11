@@ -1,0 +1,262 @@
+# Technical spec — Alias-DeId
+
+*Version 0.1 · 11 Dec 2026 · Aparna Kotakonda*
+
+Alias-DeId turns raw PPP loan and CFPB complaint files into masked, joinable data for analysts. Each borrower gets a reversible alias, and only an approved reviewer can unmask it. This spec describes how the system meets the business requirements (BRD). Sections mark what is **built** (v0.1) and what is **planned**.
+
+## Overview
+
+| Item | Detail |
+| --- | --- |
+| Requirements | BRD — Alias-DeId: finance PII de-identification pipeline (IDs BR-xx, NFR-xx, C-xx, Q-xx below refer to it) |
+| Current version | v0.1, single-machine reference pipeline, CI passing |
+| Language | Python 3.11+ |
+| Core libraries | `cryptography` (AES-SIV); `presidio-analyzer` optional |
+| Planned scale-out | PySpark, Airflow, S3 (LocalStack locally), AWS EMR Serverless or GCP Dataproc Serverless |
+
+**Design principles**
+
+- **Allow-list, not block-list.** Only columns named in the policy reach the output.
+- **Fail closed.** A row that cannot be cleaned goes to quarantine; a run that does not reconcile fails.
+- **One masking function everywhere.** The single-machine and Spark versions call the same code, so their outputs can be compared.
+- **Pseudonymisation, stated honestly.** Aliases can be reversed with the key, so masked output is still protected data.
+
+## Architecture
+
+Analysts see only aliases; raw data and keys stay inside the pipeline.
+
+```mermaid
+flowchart TB
+    S[Public sources<br/>PPP loans, CFPB complaints] --> R[(Raw bucket<br/>deleted after 30 days)]
+    subgraph P[Pipeline]
+        C[Clean and validate] --> D[De-duplicate] --> A[Apply policy]
+    end
+    R --> C
+    C --> Q[(Quarantine<br/>bad rows + reason codes)]
+    P --> RR[Run report<br/>counts + reconciliation]
+    K[Key ring - KMS<br/>AES-SIV keys, never on disk] -- encrypt --> A
+    A --> M[(Masked output<br/>aliases only, Parquet)]
+    M --> AN[Analysts - 15<br/>read masked data only]
+    M -- alias --> DM[Demask service<br/>two-person approval]
+    K -- decrypt --> DM
+    FR[Fraud reviewers - 3<br/>one record, with a reason] -- request --> DM
+    DM -- every step logged --> AL[(Audit log<br/>who, when, why; no values)]
+```
+
+Raw files enter one pipeline, which writes four outputs: masked data for analysts, a quarantine, a run report, and (through the demask service) an audit log. Keys live in a key service; only the pipeline and the demask service can use them.
+
+| Runs on | Storage | Compute | Keys | Orchestration |
+| --- | --- | --- | --- | --- |
+| Local and CI (built) | Local folders; LocalStack S3 from v0.4 | Python | Environment variables | CLI; Airflow in Docker from v0.4 |
+| AWS (planned v1.0) | S3 | EMR Serverless (Spark) | AWS KMS | Airflow (MWAA or self-hosted) |
+| GCP (planned v1.0) | GCS | Dataproc Serverless (Spark) | Cloud KMS | Airflow (Cloud Composer or self-hosted) |
+
+## Data model
+
+Five datasets move through the system. Only the masked output is visible to analysts.
+
+| Dataset | Format | Location | Who can read | Retention |
+| --- | --- | --- | --- | --- |
+| Raw input | CSV (PPP: ~11M rows across files; CFPB: one large CSV) | `raw/` bucket | Pipeline only | 30 days (NFR-03) |
+| Masked output | CSV in v0.1; Parquet from v0.3, partitioned by dataset and run date | `masked/` bucket | Analysts, fraud reviewers | Agreed audit period (Q-05) |
+| Quarantine | CSV: original columns + `_file` + `_reasons` | `quarantine/` bucket | Data stewards only (holds raw values) | 30 days, like raw |
+| Run report | JSON, one per run | `reports/` | Data team, auditors | Audit period |
+| Demask audit log | Append-only JSON Lines | `audit/` (write-once storage in cloud) | Compliance, auditors | Audit period |
+
+**Masked output columns (PPP):** the policy's `keep`, `mask` and `zip3` columns in input order. Masked columns hold aliases such as `al1.k2026.vQHKcSH3...`; ZIP codes look like `021XX`. Special-category columns are absent.
+
+**Run report fields:** `dataset`, `key_id`, `files`, `rows_in`, `rows_out`, `rows_quarantined`, `duplicates_removed`, `quarantine_reasons` (count per reason code), `masked_values` (count per column), `text_detections` (count per PII type), `columns_dropped`, `unknown_columns`, `reconciled`, `seconds`.
+
+**Audit log fields:** `ts`, `request_id`, `requester`, `approver`, `record_alias`, `field`, `reason`, `outcome`. The revealed value is never written.
+
+**Quarantine reason codes:** `missing:<column>`, `bad_format:<column>`, `out_of_range:<column>`, `bad_format:extra_fields`. Codes hold no data values, so they are safe to log.
+
+## Masking design
+
+Masking uses AES-SIV (RFC 5297), a deterministic authenticated cipher. The same value in the same domain always gives the same alias, and only the key holder can reverse it. **Built.**
+
+**Alias format**
+
+```
+al1.<key id>.<base64url ciphertext>
+```
+
+- `al1`: format version, so the format can change later without ambiguity
+- `<key id>`: which key made it, for rotation (letters and digits only)
+- ciphertext: AES-SIV output (16-byte authentication tag + encrypted value), URL-safe base64, no padding
+
+**Domains.** Each masked column names a domain (`borrower_name`, `street_address`, `loan_number`). The domain is passed as associated data, so:
+
+- columns in the same domain share aliases and can be joined;
+- the same text in two domains gets two different aliases;
+- an alias cannot be unmasked under the wrong domain.
+
+Free-text spans use domains per PII type, such as `text_email` and `text_phone`.
+
+**Normalisation before masking.** Values are trimmed, internal spaces collapsed and upper-cased, so `"  maria   alvarez "` and `"MARIA ALVAREZ"` get one alias. Unmasking returns the normalised value. Empty values stay empty.
+
+**Key management**
+
+| Item | Design |
+| --- | --- |
+| Key size | 64 bytes (AES-256-SIV) |
+| Local and CI | `ALIAS_DEID_KEYS="id:base64,..."` and `ALIAS_DEID_ACTIVE_KEY` environment variables; `alias-deid keygen` creates one |
+| Cloud (planned) | Keys stored in AWS KMS or GCP Cloud KMS, unwrapped at job start, never written to disk or logs |
+| Rotation | New aliases always use the active key. Older keys stay in the key ring for unmasking only. See decision C-01. |
+| Tamper check | A changed alias fails authentication and is rejected, never decrypted to junk |
+
+## Detection design
+
+Free text is scanned in two layers, and every detected span is replaced with `[KIND:alias]`. Regex is **built**; NER is **planned for v0.2**.
+
+**Layer 1: regex rules**
+
+| Kind | Rule | Priority |
+| --- | --- | --- |
+| EMAIL | Standard address pattern | 50 |
+| SSN | `NNN-NN-NNNN`, excluding invalid ranges (000, 666, 9xx) | 45 |
+| CARD | 13–19 digits with optional spaces or dashes, **and** a valid Luhn checksum | 40 |
+| EIN | `NN-NNNNNNN` | 35 |
+| ACCOUNT | 4–17 digits after a keyword: account, acct, a/c, loan, with optional "number", "no.", "#" or "ending in" | 30 |
+| PHONE | US formats, with optional +1, brackets, dots or dashes | 20 |
+
+**Layer 2: named entities (planned).** Microsoft Presidio running locally finds PERSON, LOCATION, US_BANK_NUMBER, US_DRIVER_LICENSE and IBAN_CODE, kept above a score threshold of 0.5 (to be tuned on the benchmark). No text leaves the environment, as the BRD requires. A self-hosted LLM pass is an option only if the benchmark shows Presidio misses too much.
+
+**Overlap resolution.** When spans overlap, the higher-priority one wins, then the longer one. Regex spans outrank NER spans, because structured matches are more precise.
+
+**CFPB placeholders.** CFPB's own `XXXX` and `XX/XX/XXXX` masks and `{$500.00}` amounts are not matched, so they are not counted as detections.
+
+**Known limits.** The ACCOUNT rule can over-mask (for example a year after the word "loan"); the BRD accepts over-masking. Names in free text are not found until NER is added.
+
+## Pipeline stages
+
+Each row passes through six stages in order. Every row ends in exactly one of three places: masked output, quarantine, or the duplicate count. **Built** for PPP.
+
+1. **Read.** CSV files are streamed row by row (`utf-8-sig`, so a byte-order mark is ignored). Each file's header is checked against the policy.
+    - Unknown columns are dropped (`unknown_columns = "drop"`) or stop the run (`"fail"`).
+    - All files in one run must produce the same output columns, or the run stops.
+    - A row with more values than the header goes to quarantine as `bad_format:extra_fields`.
+2. **Clean and validate** (PPP rules).
+    - Required fields present: LoanNumber, BorrowerName, BorrowerState, InitialApprovalAmount, ServicingLenderName.
+    - LoanNumber digits only; state two letters, upper-cased.
+    - ZIP: 3–5 digits or ZIP+4, padded back to 5 digits (spreadsheets drop leading zeros).
+    - Amounts: `$` and commas removed, must be a number and not negative, stored with 2 decimals.
+    - Dates: `MM/DD/YYYY` or `YYYY-MM-DD`, stored as ISO dates.
+    - JobsReported: whole number. Borrower name spaces collapsed.
+3. **Quarantine.** Any failed check sends the row, with all its reason codes, to the quarantine file. It never reaches analysts.
+4. **De-duplicate.** The first row for each `LoanNumber` is kept; later copies are counted as duplicates. v0.1 holds seen keys in memory; the Spark version uses a distributed `dropDuplicates`.
+5. **Apply policy.** Per column: `keep`, `mask` (alias in its domain), `zip3` (`02134` → `021XX`), `drop` (column removed), or `scan_text` (detection, then span masking).
+6. **Reconcile and report.** The run checks rows in = rows out + rows quarantined + duplicates removed. A mismatch fails the run. The run report is written either way.
+
+## Demask service
+
+A fraud reviewer can recover one original value after a second person approves. Every step is written to the audit log. **Built** as a Python API; a web or CLI front end is planned.
+
+1. **Request.** A reviewer names the record's alias, the field, its domain and a reason. The service gives back a request id.
+2. **Approve and reveal.** A different person approves the request. The service unmasks the value, returns it once, and closes the request.
+
+| Check | Result if it fails | Audit outcome |
+| --- | --- | --- |
+| Requester is an authorised reviewer | Refused | `denied_not_reviewer` |
+| A reason is given | Refused | `denied_no_reason` |
+| Approver is not the requester | Refused | `denied_self_approval` |
+| Approver is authorised | Refused | `denied_not_approver` |
+| Request exists and has not been used | Refused | none (unknown request) |
+| All checks pass | Value revealed | `requested`, then `revealed` |
+
+**Planned:** reviewer and approver lists read from the identity provider instead of code; pending requests stored durably instead of in memory; a time limit on pending requests.
+
+## Decisions on BRD conflicts
+
+Each decision below is a proposal until the client signs it off.
+
+| ID | Conflict | Proposed decision | How the design supports it |
+| --- | --- | --- | --- |
+| C-01 | Yearly key rotation changes every alias and breaks joins across years | Keep old keys in the key ring for unmasking only. After rotation, re-mask history in a background job, so all current data shares one key. | Every alias carries its key id; the key ring unmasks any listed key. Tested in `test_key_rotation_old_aliases_still_unmask`. |
+| C-02 | ZIP + industry + amount + jobs can identify a sole trader | Keep 3-digit ZIP (built). Add amount and jobs banding and small-group suppression (fewer than 10) to aggregate outputs (planned v0.5). | `zip3` action in the policy; banding and suppression as new policy actions. |
+| C-03 | Raw files deleted at 30 days, but auditors need proof of processing | Delete raw files at 30 days. Keep run reports, the audit log and a SHA-256 checksum of each input file for the audit period. | Run report already holds counts and file names; checksums added in v0.4. |
+
+## Security and logging
+
+**Access by role**
+
+| Role | Raw | Quarantine | Masked | Keys | Audit log |
+| --- | --- | --- | --- | --- | --- |
+| Pipeline service account | Read | Write | Write | Use (encrypt) | Write |
+| Analysts | No | No | Read | No | No |
+| Fraud reviewers | No | No | Read | Through demask service only | No |
+| Data stewards | No | Read | Read | No | No |
+| Compliance and auditors | No | No | No | No | Read |
+
+**Logging (NFR-04).** Logs are JSON lines. Only fields on an allow-list are written (counts, file names, reason codes, key id, request ids, user names); any other field is replaced with `<redacted>`. An end-to-end test checks that no borrower name appears in the logs. **Built.**
+
+**Other controls**
+
+- No raw data sent to external APIs; NER runs locally (BRD constraint).
+- Keys never in the repository; `.gitignore` blocks keys and data files.
+- Tests and CI use synthetic data only.
+- Cloud storage encrypted at rest; audit log on write-once storage (planned v1.0).
+
+## Testing and accuracy plan
+
+Correctness is tested on every push; accuracy is measured against labelled data. v0.1 has 26 tests, all passing in CI on Python 3.11–3.13.
+
+| Level | What it checks | Data | Status |
+| --- | --- | --- | --- |
+| Unit | Masking round trip, determinism, domains, tampering, key rotation; each regex rule; Luhn; cleaning rules; policy validation | Fixed strings | Built |
+| End-to-end | Full run: reconciliation, no raw names or addresses in output or logs, joins across files, quarantine reasons, dropped columns | Synthetic PPP-shaped files with injected mess | Built |
+| CLI smoke | keygen, sample, run on 2,000 synthetic rows | Synthetic | Built (CI) |
+| Accuracy benchmark | Precision and recall per PII type; **pass bar: recall ≥ 95% for names and addresses** (BR-08) | Gretel synthetic finance PII (55,940 labelled documents, Apache 2.0) | Planned v0.2 |
+| Real-data check | Recall on hand-labelled samples, reviewed by a person | ~300 PPP rows, ~200 CFPB narratives | Planned v0.2 |
+| Parity | Spark output equals reference pipeline output on the same sample, byte for byte | Synthetic + PPP sample | Planned v0.3 |
+| Scale | Run time and cost for the full ~11M PPP rows | Real PPP | Planned v0.3 |
+
+Only aggregate metrics are published. Hand-labelled real samples stay out of the repository.
+
+## Operations
+
+The pipeline runs monthly and must finish before the 5th (NFR-01). Scheduling and monitoring are **planned for v0.4**.
+
+| Area | Design |
+| --- | --- |
+| Schedule | Airflow DAG on the 1st of each month: download → checksum → run → publish → delete raw files older than 30 days |
+| Retries | Download and cloud steps retry 3 times with back-off; the masking run does not retry on a reconciliation failure |
+| Failure alerts | Failed run, reconciliation mismatch, or quarantine above a threshold (proposed: 5% of rows) alerts the data team |
+| Monitoring | Run report trend: rows in, quarantine rate per reason, detections per PII type, run time |
+| Schema change | An unknown column is dropped and listed in the run report; in strict mode the run stops for review |
+| Re-runs | Safe to re-run: the same input and key produce the same output |
+
+## Requirements traceability
+
+| BRD ID | Component | Test | Status |
+| --- | --- | --- | --- |
+| BR-01 | Policy `mask` on BorrowerName, BorrowerAddress | `test_end_to_end` | Built |
+| BR-02 | Policy classifies BorrowerName as `pii` | `test_end_to_end` | Built |
+| BR-03 | `zip3` action; suppression planned | `test_end_to_end` | Partly built |
+| BR-04 | Policy `keep` on lender columns | `test_end_to_end` | Built |
+| BR-05 | AES-SIV + domains + normalisation | `test_same_value_same_alias`, `test_end_to_end` | Built |
+| BR-06 | `scan_text` + regex; NER planned | `test_detect.py` | Partly built |
+| BR-07 | Regex rules; LoanNumber masked | `test_detect.py` | Built |
+| BR-08 | Accuracy benchmark | — | Planned v0.2 |
+| BR-09 | `DemaskService` | `test_two_person_reveal` | Built |
+| BR-10 | Self-approval and approver checks | `test_self_approval_denied` | Built |
+| BR-11 | Audit log | `test_demask.py` | Built |
+| BR-12 | Quarantine with reason codes | `test_end_to_end` | Built |
+| BR-13 | Reconciliation | `test_end_to_end` | Built |
+| BR-14 | Policy `drop` | `test_end_to_end` | Built |
+| BR-15 | Small-group suppression | — | Planned v0.5 |
+| NFR-04 | Allow-list logger | `test_logs_redact_unlisted_fields` | Built |
+| NFR-05, NFR-06 | Key ring with key ids | `test_key_rotation_old_aliases_still_unmask` | Built locally; KMS planned |
+
+## Milestones
+
+v0.2 must meet the 95% recall gate before the pipeline is scaled up, so the Spark work never scales a detector that misses too much. Dates are not set yet.
+
+| Version | Scope | Status |
+| --- | --- | --- |
+| v0.1 · Reference pipeline | Policy, AES-SIV masking, regex detection, demask with audit log | Built; CI passing |
+| v0.2 · Accuracy | CFPB loader, Presidio NER, Gretel benchmark per PII type; gate: recall 95% or more | Next |
+| v0.3 · Scale with Spark | Spark job on ~11M PPP rows, Parquet output, parity with reference pipeline | Planned |
+| v0.4 · Orchestration | Airflow DAG, LocalStack S3, input checksums (C-03), alerts on failure | Planned |
+| v0.5 · Re-identification | Amount and jobs banding, small-group suppression (closes C-02) | Planned |
+| v1.0 · Cloud deploy | Terraform for AWS and GCP, KMS keys, write-once audit, serverless Spark | Planned |

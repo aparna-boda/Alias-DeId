@@ -6,6 +6,8 @@ Every borrower gets an alias: the same alias in every file, so analysts can stil
 
 [![CI](https://github.com/aparna-boda/alias-deid/actions/workflows/ci.yml/badge.svg)](https://github.com/aparna-boda/alias-deid/actions/workflows/ci.yml)
 
+**Docs:** [Technical spec](docs/technical-spec.md) · [PII classification matrix](docs/pii-classification.md) · [Agent instructions](AGENTS.md)
+
 > Status: **v0.1** — single-machine reference pipeline, tested on synthetic PPP-shaped data. Spark, Airflow and S3 come next (see [Roadmap](#roadmap)).
 
 ## The problem
