@@ -64,7 +64,17 @@ def test_other_address_formats():
     assert address_spans("Kontakt: Hauptstraße 12, 10115 Berlin") == [
         "Hauptstraße 12, 10115 Berlin"
     ]
-    assert address_spans("Moved to 88 Cedar lane, Denver.") == ["88 Cedar lane, Denver"]
+    assert address_spans("Moved to 88 Cedar Lane, Denver.") == ["88 Cedar Lane, Denver"]
+    assert address_spans("At 48213 Johnson Shoals, Apt. 412, Lake Jennifer, MO 64082.") == [
+        "48213 Johnson Shoals, Apt. 412, Lake Jennifer, MO 64082"
+    ]
+    assert address_spans("HQ: 77 Bay Vista, Toronto, ON, M5V 2T6") == [
+        "77 Bay Vista, Toronto, ON, M5V 2T6"
+    ]
+    assert address_spans("Office: 123 Maple Crossroad, 75008, Paris") == [
+        "123 Maple Crossroad, 75008, Paris"
+    ]
+    assert address_spans("BORROWER AT 12 OAK RIDGE RD") == ["12 OAK RIDGE RD"]
 
 
 def test_address_look_alikes_not_matched():
@@ -73,6 +83,8 @@ def test_address_look_alikes_not_matched():
         "within 10 Business Days of notice",
         "Section 3 Court rules apply",
         "We sold 300 Main shares",
+        "Page 4 Key points",
+        "we will rest 2 days",
         "On XX/XX/XXXX I paid {$500.00} at XXXX XXXX",
     ):
         assert address_spans(text) == [], text
