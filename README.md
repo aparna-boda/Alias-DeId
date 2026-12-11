@@ -6,7 +6,7 @@ Every borrower gets an alias: the same alias in every file, so analysts can stil
 
 [![CI](https://github.com/aparna-boda/alias-deid/actions/workflows/ci.yml/badge.svg)](https://github.com/aparna-boda/alias-deid/actions/workflows/ci.yml)
 
-**Docs:** [Technical spec](docs/technical-spec.md) · [PII classification matrix](docs/pii-classification.md) · [Agent instructions](AGENTS.md)
+**Docs:** [Business requirements (BRD)](docs/brd.md) · [Technical spec](docs/technical-spec.md) · [PII classification matrix](docs/pii-classification.md) · [Agent instructions](AGENTS.md)
 
 > Status: **v0.1** — single-machine reference pipeline, tested on synthetic PPP-shaped data. Spark, Airflow and S3 come next (see [Roadmap](#roadmap)).
 
@@ -102,7 +102,7 @@ al1.k2026.9tR92B...,2020-05-12,al1.k2026.vQHKcS...,al1.k2026.Od6enU...,Boston,MA
 
 ## Requirements traceability
 
-Requirements come from a business requirements document (BRD) written for a fictional client, Ledgerline.
+Requirements come from the [business requirements document](docs/brd.md) written for a fictional client, Ledgerline.
 
 | ID | Requirement | Status |
 | --- | --- | --- |

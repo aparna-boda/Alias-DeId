@@ -4,7 +4,7 @@ Instructions for AI coding agents working on Alias-DeId. Humans: see [README.md]
 
 ## What this project is
 
-A pipeline that de-identifies financial data (SBA PPP loans, CFPB complaints) with deterministic, reversible AES-SIV aliases, so analysts can join and count records without seeing personal data. Design: [docs/technical-spec.md](docs/technical-spec.md). Column rules: [docs/pii-classification.md](docs/pii-classification.md).
+A pipeline that de-identifies financial data (SBA PPP loans, CFPB complaints) with deterministic, reversible AES-SIV aliases, so analysts can join and count records without seeing personal data. Requirements: [docs/brd.md](docs/brd.md). Design: [docs/technical-spec.md](docs/technical-spec.md). Column rules: [docs/pii-classification.md](docs/pii-classification.md).
 
 ## Layout
 
@@ -22,7 +22,7 @@ src/alias_deid/
   sample.py           synthetic PPP-shaped data with injected mess
   cli.py              keygen, sample, run, scrub
 tests/                pytest; synthetic data only
-docs/                 technical spec, PII classification matrix
+docs/                 BRD, technical spec, PII classification matrix
 ```
 
 ## Commands

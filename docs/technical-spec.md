@@ -8,7 +8,7 @@ Alias-DeId turns raw PPP loan and CFPB complaint files into masked, joinable dat
 
 | Item | Detail |
 | --- | --- |
-| Requirements | BRD — Alias-DeId: finance PII de-identification pipeline (IDs BR-xx, NFR-xx, C-xx, Q-xx below refer to it) |
+| Requirements | [BRD — Alias-DeId](brd.md) (IDs BR-xx, NFR-xx, C-xx, Q-xx below refer to it) |
 | Current version | v0.1, single-machine reference pipeline, CI passing |
 | Language | Python 3.11+ |
 | Core libraries | `cryptography` (AES-SIV); `presidio-analyzer` optional |
