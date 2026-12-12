@@ -163,7 +163,9 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--data", nargs="+", help="local .parquet or .jsonl files (train split only)")
     t.add_argument("--download", action="store_true", help="download the train split")
     t.add_argument("--language", default="English")
-    t.add_argument("--limit", type=int, default=None, help="train on a random sample of N docs (0 = all)")
+    t.add_argument(
+        "--limit", type=int, default=None, help="train on a random sample of N docs (0 = all)"
+    )
     t.add_argument("--epochs", type=int, default=3)
     t.add_argument("--max-steps", type=int, default=0)
     t.add_argument("--patience", type=int, default=2000, help="stop after N steps without gain")
