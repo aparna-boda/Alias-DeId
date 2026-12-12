@@ -101,7 +101,11 @@ def cmd_train_ner(args: argparse.Namespace) -> int:
     rows = bench.load_jsonl(paths) if paths[0].suffix == ".jsonl" else bench.load_parquet(paths)
     records = train.sample(bench.records_from_rows(rows, language=args.language), args.limit)
     model, stats = train.train(
-        records, Path(args.out), max_epochs=args.epochs, max_steps=args.max_steps
+        records,
+        Path(args.out),
+        max_epochs=args.epochs,
+        max_steps=args.max_steps,
+        patience=args.patience,
     )
     print(json.dumps(dict(stats), indent=2))
     print(f"model: {model}")
@@ -153,6 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--limit", type=int, default=None, help="train on a random sample of N docs")
     t.add_argument("--epochs", type=int, default=3)
     t.add_argument("--max-steps", type=int, default=0)
+    t.add_argument("--patience", type=int, default=2000, help="stop after N steps without gain")
     t.add_argument("--out", default="output/ner")
     t.set_defaults(func=cmd_train_ner)
 

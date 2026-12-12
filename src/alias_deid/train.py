@@ -111,7 +111,7 @@ def write_docbins(
     return train_path, dev_path, stats
 
 
-def write_config(path: Path, max_epochs: int = 3, max_steps: int = 0) -> Path:
+def write_config(path: Path, max_epochs: int = 3, max_steps: int = 0, patience: int = 2000) -> Path:
     """A CPU 'efficiency' NER config without word vectors."""
     from spacy.cli.init_config import init_config
 
@@ -123,7 +123,7 @@ def write_config(path: Path, max_epochs: int = 3, max_steps: int = 0) -> Path:
     config["training"]["max_epochs"] = max_epochs
     config["training"]["max_steps"] = max_steps
     config["training"]["eval_frequency"] = 500
-    config["training"]["patience"] = 2000
+    config["training"]["patience"] = patience
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     config.to_disk(path)
@@ -135,13 +135,16 @@ def train(
     out_dir: Path,
     max_epochs: int = 3,
     max_steps: int = 0,
+    patience: int = 2000,
 ) -> tuple[Path, Counter[str]]:
     """Convert, configure and train. Returns the path of the best model."""
     from spacy.cli.train import train as spacy_train
 
     out_dir = Path(out_dir)
     train_path, dev_path, stats = write_docbins(records, out_dir / "corpus")
-    config_path = write_config(out_dir / "config.cfg", max_epochs=max_epochs, max_steps=max_steps)
+    config_path = write_config(
+        out_dir / "config.cfg", max_epochs=max_epochs, max_steps=max_steps, patience=patience
+    )
     spacy_train(
         config_path,
         output_path=out_dir / "model",

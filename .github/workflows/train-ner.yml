@@ -15,6 +15,9 @@ on:
       max_steps:
         description: "Maximum training steps (0 = no limit)"
         default: "0"
+      patience:
+        description: "Stop after N steps without improvement on the dev set"
+        default: "2000"
 
 jobs:
   train:
@@ -45,9 +48,10 @@ jobs:
           LIMIT: ${{ inputs.limit }}
           EPOCHS: ${{ inputs.epochs }}
           MAX_STEPS: ${{ inputs.max_steps }}
+          PATIENCE: ${{ inputs.patience }}
         run: |
           alias-deid train-ner --download ${LIMIT:+--limit "$LIMIT"} \
-            --epochs "$EPOCHS" --max-steps "$MAX_STEPS" --out output/ner
+            --epochs "$EPOCHS" --max-steps "$MAX_STEPS" --patience "$PATIENCE" --out output/ner
 
       - name: Score on the test split — regex + trained model
         run: |

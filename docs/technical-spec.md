@@ -129,7 +129,7 @@ Free text is scanned in two layers, and every detected span is replaced with `[K
 
 **Layer 1c: structure-aware detection (built, `structured.py`).** In structured text the structure says what a value is: CSV columns by header ("customer_name", "billing_address"), XML tags and JSON keys by name, `Label: value` lines, X12 EDI N1/NM1 (names) and N3 (street) segments, and SWIFT :50:/:59: party fields. Field names for companies, banks, products, IDs and user names are excluded. Structured addresses outrank the ADDRESS regex, because the field marks out the whole address.
 
-**Layer 2b: trained model (in progress, `train.py`).** A small spaCy NER model trained on the Gretel *train* split for exactly two labels: PERSON (name, first_name, last_name) and ADDRESS (street_address). English documents only; template placeholders are skipped; spans are trimmed of edge whitespace and punctuation; a dev set is carved from the train split. The model is a CPU "efficiency" CNN without word vectors, so it trains on a standard CI runner and stays small. It is scored only on the *test* split, which training never sees. Run with `alias-deid train-ner` or the Train NER workflow; the detector loads it from `ALIAS_DEID_NER_MODEL` and ranks just above Presidio.
+**Layer 2b: trained model (built, `train.py`).** A small spaCy NER model trained on the Gretel *train* split for exactly two labels: PERSON (name, first_name, last_name) and ADDRESS (street_address). English documents only; template placeholders are skipped; spans are trimmed of edge whitespace and punctuation; a dev set is carved from the train split. The model is a CPU "efficiency" CNN without word vectors, so it trains on a standard CI runner and stays small. It is scored only on the *test* split, which training never sees. Run with `alias-deid train-ner` or the Train NER workflow; the detector loads it from `ALIAS_DEID_NER_MODEL` and ranks just above Presidio.
 
 **Overlap resolution.** When spans overlap, the higher-priority one wins, then the longer one. Regex spans outrank NER spans, because structured matches are more precise.
 
@@ -253,6 +253,15 @@ From here the BR-08 gate is measured on prose documents only (decision D-01), an
 | + given-name list, placeholders excluded (regex + Presidio lg) | **84.9%** | **90.2%** | 63.8% |
 
 Structured formats with the same detectors: names 76.8%, street addresses 82.6%.
+
+**Trained model (12 Dec 2026).** First run: 20,000 English train documents (18,000 train, 2,000 dev; 29,472 person and 14,299 address spans), stopped early by patience after about 13,000 steps; dev F-score about 84%.
+
+| Configuration (prose documents, BR-08 gate) | Names recall | Street-address recall | Precision (all docs) |
+| --- | ---: | ---: | ---: |
+| Regex + trained model | 86.5% | 88.3% | 81.5% |
+| Regex + Presidio lg + trained model | **89.5%** | **94.4%** | 64.2% |
+
+The trained model alone beats Presidio on names and is far more precise; combined, addresses are 0.6 points from the gate. Structured formats with all three: names 84.2%, addresses 85.8%.
 
 What the baseline shows:
 
