@@ -42,6 +42,29 @@ GATE_LABELS = {
 }
 GATE_RECALL = 0.95
 
+# BR-08 scope (decision 12 Dec 2026): the gate applies to prose and narrative
+# documents, where free-text detection is used (complaint narratives, letters,
+# forms, contracts). Machine-readable formats are reported separately; in
+# Alias-DeId structured data is protected by column policies. Any document
+# type not listed here counts as prose, so new types are held to the gate.
+STRUCTURED_FORMATS = frozenset(
+    t.lower()
+    for t in (
+        "CSV",
+        "EDI",
+        "FpML",
+        "FIX Protocol",
+        "SWIFT Message",
+        "MT940",
+        "BAI Format",
+        "XBRL",
+    )
+)
+
+
+def is_structured(document_type: str) -> bool:
+    return document_type.strip().lower() in STRUCTURED_FORMATS
+
 
 @dataclass(frozen=True)
 class GoldSpan:
@@ -83,6 +106,9 @@ class BenchReport:
     overall_recall: float = 0.0
     gate: dict[str, dict] = field(default_factory=dict)
     gate_passed: bool = False
+    gate_scope: str = "prose"
+    gate_structured: dict[str, dict] = field(default_factory=dict)
+    gate_all_types: dict[str, dict] = field(default_factory=dict)
     miss_shapes: dict[str, int] = field(default_factory=dict)
     gate_by_document_type: dict[str, dict] = field(default_factory=dict)
 
@@ -209,6 +235,7 @@ def evaluate(
     n_docs = n_pred = n_pred_ok = 0
     miss_shapes: Counter[str] = Counter()
     gate_lookup = {lbl: grp for grp, lbls in GATE_LABELS.items() for lbl in lbls}
+    gate_counts: dict[str, Counter[str]] = {"prose": Counter(), "structured": Counter()}
     by_doc: dict[str, Counter[str]] = {}
 
     for rec in records:
@@ -239,6 +266,10 @@ def evaluate(
                     f"{prefix}{part:7} {before[-10:]:>10} | {shape(rec.text[g.start : g.end])}"
                 ] += 1
             grp = gate_lookup.get(g.label)
+            if grp:
+                scope = "structured" if is_structured(rec.document_type) else "prose"
+                gate_counts[scope][f"{grp}_total"] += 1
+                gate_counts[scope][f"{grp}_caught"] += int(hit)
             if grp and rec.document_type:
                 c = by_doc.setdefault(rec.document_type, Counter())
                 c[f"{grp}_total"] += 1
@@ -261,17 +292,29 @@ def evaluate(
         k: {"total": v.total, "caught": v.caught, "recall": round(v.recall, 4)}
         for k, v in sorted(scores.items(), key=lambda kv: -kv[1].total)
     }
-    for group, labels in GATE_LABELS.items():
-        t = sum(scores[lbl].total for lbl in labels if lbl in scores)
-        c = sum(scores[lbl].caught for lbl in labels if lbl in scores)
+
+    def gate_row(t: int, c: int) -> dict:
         r = c / t if t else 0.0
-        report.gate[group] = {
+        return {
             "total": t,
             "caught": c,
             "recall": round(r, 4),
             "target": GATE_RECALL,
             "passed": bool(t) and r >= GATE_RECALL,
         }
+
+    for group, labels in GATE_LABELS.items():
+        report.gate[group] = gate_row(
+            gate_counts["prose"][f"{group}_total"], gate_counts["prose"][f"{group}_caught"]
+        )
+        report.gate_structured[group] = gate_row(
+            gate_counts["structured"][f"{group}_total"],
+            gate_counts["structured"][f"{group}_caught"],
+        )
+        report.gate_all_types[group] = gate_row(
+            sum(scores[lbl].total for lbl in labels if lbl in scores),
+            sum(scores[lbl].caught for lbl in labels if lbl in scores),
+        )
     report.gate_passed = all(g["passed"] for g in report.gate.values())
     report.miss_shapes = dict(miss_shapes.most_common(40 * max(1, len(miss_labels))))
     for doc_type, c in by_doc.items():
@@ -296,7 +339,7 @@ def to_markdown(report: BenchReport) -> str:
             f"≥ {report.coverage:.0%} of its characters are masked"
         ),
         "",
-        "| Gate (BR-08) | Spans | Caught | Recall | Target | Result |",
+        "| Gate (BR-08, prose documents) | Spans | Caught | Recall | Target | Result |",
         "| --- | ---: | ---: | ---: | ---: | --- |",
     ]
     for name, g in report.gate.items():
@@ -305,6 +348,21 @@ def to_markdown(report: BenchReport) -> str:
             f"| {name} | {g['total']:,} | {g['caught']:,} | {g['recall']:.1%} | "
             f"{g['target']:.0%} | {result} |"
         )
+    lines += [
+        "",
+        "| Reported, not gated | Names recall | Street-address recall |",
+        "| --- | ---: | ---: |",
+    ]
+    for scope, rows in (
+        ("Structured formats", report.gate_structured),
+        ("All document types", report.gate_all_types),
+    ):
+        n, a = rows.get("names", {}), rows.get("street_address", {})
+
+        def cell(x):
+            return f"{x['recall']:.1%} of {x['total']:,}" if x.get("total") else "—"
+
+        lines.append(f"| {scope} | {cell(n)} | {cell(a)} |")
     lines += [
         "",
         (

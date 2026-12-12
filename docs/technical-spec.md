@@ -222,6 +222,7 @@ Only aggregate metrics are published. Hand-labelled real samples stay out of the
 
 - A labelled span counts as **caught** when at least 80% of its characters fall inside predicted spans (`--coverage` changes this).
 - **Recall** is reported per Gretel label; the BR-08 gate groups `name`, `first_name` and `last_name` as *names*, and `street_address` on its own.
+- **Gate scope (decision D-01):** the gate is computed on prose documents only. Machine-readable formats (CSV, EDI, FpML, FIX Protocol, SWIFT Message, MT940, BAI Format, XBRL) and all types together are reported beside it. Any other document type counts as prose.
 - **Precision** is the share of predicted spans that overlap any labelled span. Gretel also labels some non-personal values (company, date, time), so precision is measured against all labels.
 - The benchmark runs in the Benchmark workflow on GitHub Actions, which downloads the test split at run time; reports contain counts only, never document text.
 - Run with `--enforce-gate` to fail when BR-08 is not met. The gate is not enforced in CI until v0.2 is complete.
@@ -248,7 +249,7 @@ What the baseline shows:
 - Recall by document type showed the real split: names at 85–92% in prose (emails, loan applications, support logs) but 24–59% in structured formats (CSV, EDI, FpML, FIX, SWIFT), where NER has no sentence context. The structure-aware detector lifted CSV names to 84% and FpML names to 86%.
 - On seven prose document types (email, loan and credit applications, support logs, payment confirmations, claim forms, financial aid applications; 443 documents), recall is 91.5% for names and 94.0% for street addresses.
 - Format-specific rules then lifted names in FIX from 53% to 63%, EDI 38% to 54%, MT940 53% to 58% and SWIFT 62% to 64%. ISDA definitions stay at about 50%.
-- Open decision: whether the BR-08 gate covers all document types or prose and narratives only, with structured formats reported separately.
+- Decision D-01 (12 Dec 2026): the gate covers prose and narrative documents; structured formats are reported separately.
 - Many Gretel labels (dates, company, IDs, routing numbers, IP addresses) are outside BR-08; whether each must be masked is a policy question for the client.
 
 ## Operations

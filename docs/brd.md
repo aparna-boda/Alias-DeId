@@ -66,7 +66,7 @@ Priority uses MoSCoW: Must, Should, Could. Each requirement has an acceptance te
 | BR-05 | The same borrower always gets the same masked value, so records can be counted once across files. | Masking the same input twice gives the same output; duplicate borrowers join correctly. | Must |
 | BR-06 | Complaint narratives are scanned for names, account numbers and other identifiers that CFPB's scrubbing missed. | Detected identifiers in narratives are masked; results measured under BR-08. | Must |
 | BR-07 | Financial identifiers are detected and masked: loan numbers if classed sensitive, account fragments, tax IDs, phone numbers, emails. | Each type is listed in the classification matrix and tested. | Must |
-| BR-08 | Detection catches at least 95% of personal names and addresses. Over-masking is acceptable. | Recall of at least 95% on a labelled test set, reported per PII type. | Must |
+| BR-08 | Detection catches at least 95% of personal names and addresses in prose and narrative text (complaint narratives, letters, forms, contracts). Over-masking is acceptable. | Recall of at least 95% on the prose documents of a labelled test set; machine-readable formats (CSV, EDI, FpML, FIX, SWIFT, MT940, BAI, XBRL) reported separately (decision D-01). | Must |
 | BR-09 | Fraud reviewers can unmask a single record. | An authorised reviewer can see the original value for an approved request. | Must |
 | BR-10 | Each unmasking request needs approval from a second person. | A request without a second approval is refused. | Must |
 | BR-11 | Every unmasking is logged: who asked, who approved, which record, when. | Audit log entry exists for 100% of unmasking events. | Must |
@@ -105,6 +105,12 @@ Three requirements pull against each other. Each needs a client decision before 
 | C-01 | Yearly key rotation (NFR-06) changes every masked value, which breaks joins across years (BR-05). | A: re-mask all history with the new key each year. B: keep old keys for unmasking only and re-mask history in the background. C: use a separate long-lived key for join tokens. | B, reviewed with Security |
 | C-02 | Keeping ZIP code readable (BR-03) lets ZIP + industry code + loan amount + jobs identify a sole trader. | A: keep 3-digit ZIP only. B: band loan amounts and job counts. C: keep full ZIP but suppress small groups (BR-15). | A + C |
 | C-03 | Deleting raw files after 30 days (NFR-03) conflicts with auditors asking to prove what was processed. | A: keep audit logs, run reports and file checksums for the audit period; delete raw files at 30 days. B: keep raw files longer in locked storage. | A |
+
+## Decisions
+
+| ID | Decision | Date | Reason |
+| --- | --- | --- | --- |
+| D-01 | The BR-08 recall target applies to prose and narrative documents. Machine-readable formats are measured and reported, but not gated. Document types not on the structured list count as prose. | 12 Dec 2026 | Free-text detection is used on narratives such as CFPB complaints. Structured data, such as the PPP files, is protected by column policies. Benchmark results differed sharply by format (prose names 91.5%, SWIFT/FIX/EDI 54–64%). |
 
 ## Assumptions and open questions
 

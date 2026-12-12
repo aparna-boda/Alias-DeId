@@ -193,3 +193,22 @@ def test_document_type_filter():
     rows[0]["document_type"] = "SWIFT Message"
     only = list(bench.records_from_rows(rows, doc_types=["swift_message"]))
     assert [r.document_type for r in only] == ["SWIFT Message"]
+
+
+def test_gate_covers_prose_only():
+    # BR-08 scope: structured formats are reported but do not count toward the gate
+    rows = [
+        doc(("Dear ", None), ("Leah Kim", "name"), (",", None)) | {"document_type": "Email"},
+        doc(("35=D|448=", None), ("lk", "name"), ("|", None)) | {"document_type": "FIX Protocol"},
+    ]
+    report = bench.evaluate(bench.records_from_rows(rows), [RegexDetector()])
+    assert report.gate["names"] == {
+        "total": 1,
+        "caught": 1,
+        "recall": 1.0,
+        "target": 0.95,
+        "passed": True,
+    }
+    assert report.gate_structured["names"]["recall"] == 0.0
+    assert report.gate_all_types["names"]["recall"] == 0.5
+    assert bench.is_structured("swift message") and not bench.is_structured("ISDA Definition")
