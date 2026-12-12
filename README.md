@@ -117,7 +117,7 @@ Requirements come from the [business requirements document](docs/brd.md) written
 | BR-05 | Same borrower, same alias across files | Done, tested |
 | BR-06 | Complaint narratives scanned for missed identifiers | Regex done; NER optional; CFPB loader planned |
 | BR-07 | Financial identifiers detected and masked | Done for loan numbers, SSN, EIN, cards, accounts, phone, email |
-| BR-08 | At least 95% recall on names and addresses | Names 79.7% (from 68.8%), street addresses 86.8% (from 4.4%); target 95% ([details](docs/technical-spec.md#testing-and-accuracy-plan)) |
+| BR-08 | At least 95% recall on names and addresses | Names 81.3% (from 68.8%), street addresses 86.9% (from 4.4%); prose 91.5% / 94.0%; target 95% ([details](docs/technical-spec.md#testing-and-accuracy-plan)) |
 | BR-09 – BR-11 | Two-person demask with audit log | Done, tested (Python API) |
 | BR-12 | Quarantine for bad records | Done, tested |
 | BR-13 | Reconciliation on every run | Done, tested |
@@ -127,7 +127,7 @@ Requirements come from the [business requirements document](docs/brd.md) written
 ## Roadmap
 
 - [x] **v0.1** Reference pipeline, policy, AES-SIV masking, regex detection, demask with audit, reconciliation, CI
-- [ ] **v0.2** ~~Accuracy benchmark~~ (done) · ~~street-address detector~~ · ~~structure-aware detection (CSV, XML, JSON, EDI, SWIFT)~~ · names 79.7% → 95% · addresses 86.8% → 95% · CFPB loader
+- [ ] **v0.2** ~~Accuracy benchmark~~ (done) · ~~street-address detector~~ · ~~structure-aware detection (CSV, XML, JSON, EDI, SWIFT)~~ · names 81.3% → 95% · addresses 86.9% → 95% · CFPB loader
 - [ ] **v0.3** Spark job applying the same policy at 11M-row scale; Parquet output; results checked against the reference pipeline
 - [ ] **v0.4** Docker Compose with LocalStack S3 and Airflow DAG; quarantine and masked buckets
 - [ ] **v0.5** Re-identification controls: amount banding, small-group suppression

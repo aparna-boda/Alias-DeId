@@ -236,7 +236,8 @@ Only aggregate metrics are published. Hand-labelled real samples stay out of the
 | + ADDRESS regex, USPS suffixes (regex + Presidio) | 68.7% | 81.5% | 32.9% | 66.1% |
 | + spaCy transformer model instead of lg (same code as row above) | 70.9% | 80.8% | 33.0% | 73.2% |
 | + cue-word names, name widening (regex + Presidio lg) | 71.7% | 81.5% | 33.8% | 65.4% |
-| + structure-aware detector (regex + Presidio lg) | **79.7%** | **86.8%** | 37.6% | 63.6% |
+| + structure-aware detector (regex + Presidio lg) | 79.7% | 86.8% | 37.6% | 63.6% |
+| + middle-initial names, FIX names, EDI contacts (regex + Presidio lg) | **81.3%** | **86.9%** | 38.0% | 63.6% |
 
 What the baseline shows:
 
@@ -245,7 +246,9 @@ What the baseline shows:
 - Street addresses were the biggest gap: 4.4% even with Presidio, which has no street-address recogniser. An ADDRESS regex with the full USPS suffix list brought this to 81.5%. The remaining misses are a long tail of formats, plus template leftovers in the synthetic text such as `[Street Address]`, which no detector should be expected to catch.
 - The transformer model (`en_core_web_trf`) raised precision (73.2%) but barely moved name recall, at about 8× the run time, so lg stays the default.
 - Recall by document type showed the real split: names at 85–92% in prose (emails, loan applications, support logs) but 24–59% in structured formats (CSV, EDI, FpML, FIX, SWIFT), where NER has no sentence context. The structure-aware detector lifted CSV names to 84% and FpML names to 86%.
-- Still weakest (names): EDI 38%, ISDA definitions 49%, FIX 53%, MT940 53%, SWIFT 62%.
+- On seven prose document types (email, loan and credit applications, support logs, payment confirmations, claim forms, financial aid applications; 443 documents), recall is 91.5% for names and 94.0% for street addresses.
+- Format-specific rules then lifted names in FIX from 53% to 63%, EDI 38% to 54%, MT940 53% to 58% and SWIFT 62% to 64%. ISDA definitions stay at about 50%.
+- Open decision: whether the BR-08 gate covers all document types or prose and narratives only, with structured formats reported separately.
 - Many Gretel labels (dates, company, IDs, routing numbers, IP addresses) are outside BR-08; whether each must be masked is a policy question for the client.
 
 ## Operations
