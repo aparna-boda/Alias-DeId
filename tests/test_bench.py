@@ -160,7 +160,7 @@ def test_shape_hides_content():
 def test_miss_shapes_reported_without_text(tmp_path):
     rows = [doc(("Visit ", None), ("Flat 2, Rose Court", "street_address"), (" soon", None))]
     report = bench.evaluate(
-        bench.records_from_rows(rows), [RegexDetector()], miss_label="street_address"
+        bench.records_from_rows(rows), [RegexDetector()], miss_labels=["street_address"]
     )
     assert report.miss_shapes == {"none    Aa 9, Aa Aa": 1}
     _, m = bench.write_report(report, tmp_path, "x")

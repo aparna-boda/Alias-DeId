@@ -182,7 +182,7 @@ def evaluate(
     language: str = "English",
     detector_names: Sequence[str] = ("regex",),
     limit: int | None = None,
-    miss_label: str | None = None,
+    miss_labels: Sequence[str] = (),
 ) -> BenchReport:
     scores: dict[str, LabelScore] = {}
     by_kind: Counter[str] = Counter()
@@ -208,9 +208,10 @@ def evaluate(
             got = _covered(g, intervals)
             if got >= coverage * (g.end - g.start):
                 sc.caught += 1
-            elif g.label == miss_label:
+            elif g.label in miss_labels:
                 part = "none" if got == 0 else "partial"
-                miss_shapes[f"{part:7} {shape(rec.text[g.start : g.end])}"] += 1
+                prefix = f"{g.label:15} " if len(miss_labels) > 1 else ""
+                miss_shapes[f"{prefix}{part:7} {shape(rec.text[g.start : g.end])}"] += 1
 
     report = BenchReport(
         detectors=list(detector_names),
@@ -241,7 +242,7 @@ def evaluate(
             "passed": bool(t) and r >= GATE_RECALL,
         }
     report.gate_passed = all(g["passed"] for g in report.gate.values())
-    report.miss_shapes = dict(miss_shapes.most_common(40))
+    report.miss_shapes = dict(miss_shapes.most_common(40 * max(1, len(miss_labels))))
     return report
 
 

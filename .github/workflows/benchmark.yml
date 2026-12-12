@@ -4,6 +4,16 @@ name: Benchmark
 # PII test split (Apache 2.0). Downloads the data at run time; nothing is committed.
 on:
   workflow_dispatch:
+    inputs:
+      detectors:
+        description: "Detectors for the second run (comma list: regex, presidio)"
+        default: "regex,presidio"
+      spacy_model:
+        description: "spaCy model for Presidio (en_core_web_lg, en_core_web_trf, ...)"
+        default: "en_core_web_lg"
+      args:
+        description: "Extra bench arguments"
+        default: "--miss-shapes name,street_address"
   push:
     branches: [main]
     paths:
@@ -14,7 +24,9 @@ on:
 jobs:
   bench:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      ALIAS_DEID_SPACY_MODEL: ${{ inputs.spacy_model || 'en_core_web_lg' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,13 +39,20 @@ jobs:
       - name: Install
         run: |
           pip install -e ".[bench,ner]"
-          python -m spacy download en_core_web_lg
+          python -m spacy download "$ALIAS_DEID_SPACY_MODEL"
+          if [ "$ALIAS_DEID_SPACY_MODEL" = "en_core_web_trf" ]; then pip install spacy-transformers; fi
 
       - name: Regex only
         run: alias-deid bench --download --detectors regex --out output/bench | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Regex + Presidio
-        run: alias-deid bench --download --detectors regex,presidio --miss-shapes street_address --out output/bench | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Configured run
+        env:
+          DETECTORS: ${{ inputs.detectors || 'regex,presidio' }}
+          ARGS: ${{ inputs.args || '--miss-shapes name,street_address' }}
+        run: |
+          # shellcheck disable=SC2086
+          alias-deid bench --download --detectors "$DETECTORS" $ARGS \
+            --out output/bench | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
