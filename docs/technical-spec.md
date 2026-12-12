@@ -129,6 +129,8 @@ Free text is scanned in two layers, and every detected span is replaced with `[K
 
 **Layer 1c: structure-aware detection (built, `structured.py`).** In structured text the structure says what a value is: CSV columns by header ("customer_name", "billing_address"), XML tags and JSON keys by name, `Label: value` lines, X12 EDI N1/NM1 (names) and N3 (street) segments, and SWIFT :50:/:59: party fields. Field names for companies, banks, products, IDs and user names are excluded. Structured addresses outrank the ADDRESS regex, because the field marks out the whole address.
 
+**Layer 2b: trained model (in progress, `train.py`).** A small spaCy NER model trained on the Gretel *train* split for exactly two labels: PERSON (name, first_name, last_name) and ADDRESS (street_address). English documents only; template placeholders are skipped; spans are trimmed of edge whitespace and punctuation; a dev set is carved from the train split. The model is a CPU "efficiency" CNN without word vectors, so it trains on a standard CI runner and stays small. It is scored only on the *test* split, which training never sees. Run with `alias-deid train-ner` or the Train NER workflow; the detector loads it from `ALIAS_DEID_NER_MODEL` and ranks just above Presidio.
+
 **Overlap resolution.** When spans overlap, the higher-priority one wins, then the longer one. Regex spans outrank NER spans, because structured matches are more precise.
 
 **CFPB placeholders.** CFPB's own `XXXX` and `XX/XX/XXXX` masks and `{$500.00}` amounts are not matched, so they are not counted as detections.
