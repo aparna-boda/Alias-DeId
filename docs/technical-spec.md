@@ -123,6 +123,10 @@ Free text is scanned in two layers, and every detected span is replaced with `[K
 
 **Layer 2: named entities (in progress).** Microsoft Presidio running locally (spaCy model `en_core_web_lg` by default, set by `ALIAS_DEID_SPACY_MODEL`) finds PERSON, LOCATION, US_BANK_NUMBER, US_DRIVER_LICENSE and IBAN_CODE, kept above a score threshold of 0.5 (to be tuned on the benchmark). No text leaves the environment, as the BRD requires. A self-hosted LLM pass is an option only if the benchmark shows Presidio misses too much.
 
+**Layer 1b: names by cue word (built).** A PERSON pattern finds names after cue words in letters and forms (Dear, Attn:, Borrower:, Signed by, Sincerely, ...), skipping generic phrases such as "Dear Customer" or "From: Acme Bank". Person spans from any detector are widened to a leading title (Mr., Dr.), a preceding first name, following initials or surname, and suffixes (Jr., III), so "Mr. John A. Smith Jr." is masked whole.
+
+**Layer 1c: structure-aware detection (built, `structured.py`).** In structured text the structure says what a value is: CSV columns by header ("customer_name", "billing_address"), XML tags and JSON keys by name, `Label: value` lines, X12 EDI N1/NM1 (names) and N3 (street) segments, and SWIFT :50:/:59: party fields. Field names for companies, banks, products, IDs and user names are excluded. Structured addresses outrank the ADDRESS regex, because the field marks out the whole address.
+
 **Overlap resolution.** When spans overlap, the higher-priority one wins, then the longer one. Regex spans outrank NER spans, because structured matches are more precise.
 
 **CFPB placeholders.** CFPB's own `XXXX` and `XX/XX/XXXX` masks and `{$500.00}` amounts are not matched, so they are not counted as detections.
@@ -229,14 +233,19 @@ Only aggregate metrics are published. Hand-labelled real samples stay out of the
 | Regex only | 0.8% | 0.0% | 6.6% | 85.3% |
 | Regex + Presidio (`en_core_web_lg`) | 68.8% | 4.4% | 23.9% | 66.1% |
 | + ADDRESS regex, USPS suffixes (regex only) | 1.4% | 73.9% | 15.4% | 80.7% |
-| + ADDRESS regex, USPS suffixes (regex + Presidio) | 68.7% | **81.5%** | 32.9% | 66.1% |
+| + ADDRESS regex, USPS suffixes (regex + Presidio) | 68.7% | 81.5% | 32.9% | 66.1% |
+| + spaCy transformer model instead of lg (same code as row above) | 70.9% | 80.8% | 33.0% | 73.2% |
+| + cue-word names, name widening (regex + Presidio lg) | 71.7% | 81.5% | 33.8% | 65.4% |
+| + structure-aware detector (regex + Presidio lg) | **79.7%** | **86.8%** | 37.6% | 63.6% |
 
 What the baseline shows:
 
 - Regex does its job on structured identifiers: email 97.4%, SSN 90.8%. Phone (65.8%) and card numbers (47.4%) miss international and unusual formats.
 - Presidio lifts names from 0.8% to 68.8%, but single last names (31.5%) are often missed.
 - Street addresses were the biggest gap: 4.4% even with Presidio, which has no street-address recogniser. An ADDRESS regex with the full USPS suffix list brought this to 81.5%. The remaining misses are a long tail of formats, plus template leftovers in the synthetic text such as `[Street Address]`, which no detector should be expected to catch.
-- Names (68.7%) are now the largest gap to the BR-08 target.
+- The transformer model (`en_core_web_trf`) raised precision (73.2%) but barely moved name recall, at about 8× the run time, so lg stays the default.
+- Recall by document type showed the real split: names at 85–92% in prose (emails, loan applications, support logs) but 24–59% in structured formats (CSV, EDI, FpML, FIX, SWIFT), where NER has no sentence context. The structure-aware detector lifted CSV names to 84% and FpML names to 86%.
+- Still weakest (names): EDI 38%, ISDA definitions 49%, FIX 53%, MT940 53%, SWIFT 62%.
 - Many Gretel labels (dates, company, IDs, routing numbers, IP addresses) are outside BR-08; whether each must be masked is a policy question for the client.
 
 ## Operations
@@ -263,7 +272,7 @@ The pipeline runs monthly and must finish before the 5th (NFR-01). Scheduling an
 | BR-05 | AES-SIV + domains + normalisation | `test_same_value_same_alias`, `test_end_to_end` | Built |
 | BR-06 | `scan_text` + regex; NER planned | `test_detect.py` | Partly built |
 | BR-07 | Regex rules; LoanNumber masked | `test_detect.py` | Built |
-| BR-08 | `bench.py` gate (recall ≥ 95% for names, street addresses) | `test_bench.py` | Benchmark built; gate not yet met |
+| BR-08 | `bench.py` gate; detectors in `detect.py`, `structured.py` | `test_bench.py`, `test_detect.py`, `test_structured.py` | Names 79.7%, addresses 86.8%; gate not yet met |
 | BR-09 | `DemaskService` | `test_two_person_reveal` | Built |
 | BR-10 | Self-approval and approver checks | `test_self_approval_denied` | Built |
 | BR-11 | Audit log | `test_demask.py` | Built |

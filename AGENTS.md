@@ -14,7 +14,8 @@ src/alias_deid/
   policy.py           loads and validates policies
   keys.py             key ring, key ids, rotation
   masking.py          AES-SIV alias format, normalise, mask / unmask
-  detect.py           regex detectors (+ optional Presidio), overlap resolution, scrub_text
+  detect.py           regex detectors (+ optional Presidio), name widening, overlap resolution, scrub_text
+  structured.py       names/addresses from CSV headers, XML/JSON fields, EDI and SWIFT segments
   clean.py            per-dataset cleaning rules, quarantine reason codes
   pipeline.py         read → clean → quarantine → dedupe → apply policy → reconcile
   demask.py           two-person unmasking with audit log
