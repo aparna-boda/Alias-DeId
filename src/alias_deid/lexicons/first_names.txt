@@ -1,0 +1,36 @@
+# Common given names across English, Hispanic, South Asian, East Asian, Arabic,
+# African and European naming traditions. Used to confirm that "Firstname
+# Lastname" really is a person before masking it. Names that are also common
+# English words (May, Will, Grace, Mark, Bill, Rose, Chase, ...) are left out
+# on purpose to avoid false matches.
+Aaron Abdul Abigail Adam Adebayo Aditi Aditya Adrian Ahmad Ahmed Aisha Akash Alan Albert Alberto
+Alejandro Alex Alexander Alexandra Alexis Ali Alice Alicia Alina Alison Allison Alvaro Amanda Amar
+Amelia Amina Amir Amit Amy Ana Anand Ananya Andre Andrea Andreas Andrew Angela Angelica Anita Ankit
+Ann Anna Anne Anthony Antonio Anupam Arjun Arnav Arthur Arun Ashley Aubrey Audrey Austin Ava Ayesha
+Barbara Beatriz Benjamin Bernard Beth Betty Bianca Blake Brandon Brenda Brian Brittany Bruce Bryan
+Caleb Camila Carlos Carmen Carol Caroline Carolyn Catherine Cecilia Charles Charlotte Chen Cheryl
+Chloe Chris Christian Christina Christine Christopher Chukwuemeka Cindy Claire Claudia Cody Colin
+Connor Craig Cristina Crystal Cynthia Daniel Daniela Danielle Darius David Deborah Debra Deepak
+Deepika Denise Dennis Derek Devendra Diana Diane Diego Dimitri Divya Dmitri Dominic Donald Donna
+Dorothy Douglas Dylan Edward Elena Eli Elijah Elizabeth Ella Ellen Emily Emma Enrique Eric Erica
+Erin Ethan Eugene Eva Evelyn Fatima Felipe Fernando Fiona Florence Francesca Francisco Frank
+Gabriel Gabriela Gary Gaurav George Georgia Gerald Giovanni Gloria Gopal Gregory Gustavo Hannah
+Harold Harper Harry Harsh Hassan Heather Helen Henry Hiroshi Hugo Hussein Ian Ibrahim Igor Imran
+Isaac Isabel Isabella Isaiah Ivan Jack Jacob Jacqueline Jake James Jamie Jane Janet Janice Jasmine
+Jason Javier Jay Jayden Jean Jeffrey Jennifer Jeremy Jerry Jessica Jesus Jiahui Jian Jie Jin Joan
+Joanna Joe Joel John Jonathan Jordan Jorge Jose Joseph Joshua Joyce Juan Judith Julia Julian Julie
+Julio Justin Kamal Karen Karthik Kate Katherine Kathleen Kathryn Kavya Kayla Keith Kelly Kenji
+Kenneth Kevin Khalid Kimberly Kiran Kofi Krishna Kristen Kumar Kyle Lakshmi Larry Laura Lauren
+Leah Lei Leila Leo Leon Leonardo Liam Li Lily Linda Lisa Liu Logan Lorenzo Louis Lucas Lucia Luis
+Luke Madison Mahesh Manish Manuel Marco Margaret Maria Marie Marilyn Mario Marisol Marta Martha
+Martin Mary Mason Mateo Matthew Maya Megan Mehmet Melissa Mia Michael Michelle Miguel Mohamed
+Mohammed Mohan Mohit Monica Muhammad Mukesh Nadia Nancy Naomi Natalia Natalie Nathan Neha Nicholas
+Nicole Nikhil Nina Noah Nora Olga Olivia Omar Oscar Pablo Pamela Paolo Patricia Patrick Paul
+Paula Pedro Peter Philip Pooja Prakash Pranav Priya Priyanka Rachel Rahul Raj Rajesh Ramesh Ramon
+Raquel Rashid Raymond Rebecca Reza Ricardo Richard Riya Robert Rohan Rohit Roman Ronald Rosa Ruth
+Ryan Sachin Samantha Samuel Sandeep Sandra Sanjay Sara Sarah Scott Sean Sebastian Sergei Sergio
+Shanthi Sharon Shirley Shreya Siddharth Simon Sneha Sofia Sophia Sophie Stephanie Stephen Steven
+Sunil Suresh Susan Swati Takeshi Tamara Tanvi Tariq Teresa Terry Thomas Timothy Tobias Tom Tyler
+Valentina Valerie Varun Vanessa Venkat Veronica Victor Victoria Vijay Vikram Vincent Virginia
+Vivek Walter Wei William Xavier Xin Yan Yasmin Yi Ying Yong Youssef Yuki Yusuf Zachary Zainab Zhang
+Zoe

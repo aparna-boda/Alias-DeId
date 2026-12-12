@@ -25,6 +25,9 @@ jobs:
   bench:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}  # a failing bench must fail the step, even through tee
     env:
       ALIAS_DEID_SPACY_MODEL: ${{ inputs.spacy_model || 'en_core_web_lg' }}
     steps:

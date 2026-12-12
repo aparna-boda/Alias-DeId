@@ -463,7 +463,7 @@ _INITIAL_NAME = re.compile(
 def _load_first_names() -> frozenset[str]:
     from importlib import resources
 
-    text = (resources.files("alias_deid") / "data" / "first_names.txt").read_text("utf-8")
+    text = (resources.files("alias_deid") / "lexicons" / "first_names.txt").read_text("utf-8")
     words = " ".join(line for line in text.splitlines() if not line.startswith("#")).split()
     return frozenset(words)
 
