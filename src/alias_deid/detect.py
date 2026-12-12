@@ -415,12 +415,12 @@ _UK_POSTCODE = r"[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}"
 _UK_TAIL = rf"(?:[,\n]\s*{_CITY},?\s+{_UK_POSTCODE})"
 _ZIP_FIRST_TAIL = rf"(?:[,\n]\s*\d{{4,5}},?\s+{_CITY})"
 _CA_TAIL = rf"(?:[,\n]\s*{_CITY},\s*[A-Z]{{2}},?\s+[A-Z]\d[A-Z]\s?\d[A-Z]\d)"
-_CITY_TAIL = rf"(?:[,\n]\s*{_CITY}(?=[,.;:)\n]|\s+(?:and|or|is|was|to|in|for)\b|$))"
+_CITY_TAIL = rf"(?:[,\n]\s*{_CITY}(?=[,.;)\n]|\s+(?:and|or|is|was|to|in|for)\b|$))"
 _STREET = (
-    rf"\b\d{{1,6}}[A-Za-z]?(?:-\d{{1,6}})?\s+"
-    rf"(?:(?:N|S|E|W|NE|NW|SE|SW|North|South|East|West)\.?\s+)?"
-    rf"{_NAME_WORD}(?:\s+{_NAME_WORD}){{0,3}}\s+{_SUFFIX}"
-    rf"(?:\s+(?:N|S|E|W|NE|NW|SE|SW)\b\.?)?"
+    rf"\b\d{{1,6}}[A-Za-z]?(?:-\d{{1,6}})?[ \t]+"
+    rf"(?:(?:N|S|E|W|NE|NW|SE|SW|North|South|East|West)\.?[ \t]+)?"
+    rf"{_NAME_WORD}(?:[ \t]+{_NAME_WORD}){{0,3}}[ \t]+{_SUFFIX}"
+    rf"(?:[ \t]+(?:N|S|E|W|NE|NW|SE|SW)\b\.?)?"
     rf"{_UNIT}?(?:{_US_TAIL}|{_CA_TAIL}|{_UK_TAIL}|{_ZIP_FIRST_TAIL}|{_CITY_TAIL})?"
 )
 # Continental style: "Hauptstraße 12", "Rue de Rivoli 45", "Via Roma 3, 00184 Roma"
@@ -446,7 +446,7 @@ _NAME_TOKEN = (
 )
 _FULL_NAME = rf"(?:{_TITLE}\s+)?{_NAME_TOKEN}(?:[ \t]+{_NAME_TOKEN}){{0,3}}"
 _NAME_CUE = re.compile(
-    r"(?:\b(?:Dear|Attn\.?:?|Attention:?|Name:|Full name:|Customer:|Client:|Borrower:|"
+    r"(?:\b(?:Dear|Attn\.?:?|Attention:?|(?<![A-Za-z] )(?<![A-Za-z])(?:Name|Full name):|Customer:|Client:|Borrower:|"
     r"Co-borrower:|Applicant:|Account holder:|Cardholder:|Beneficiary:|Payee:|Employee:|"
     r"Signed by|signed by|Prepared by|prepared by|Authorized by|authorized by|"
     r"Approved by|approved by|Submitted by|submitted by|Contact:|To:|From:)"
@@ -631,6 +631,9 @@ class RegexDetector:
                     spans.append(Span(m.start(), end, kind, prio))
                 else:
                     spans.append(Span(m.start(), m.end(), kind, prio))
+        from .structured import StructuredDetector  # local import: structured uses Span
+
+        spans.extend(StructuredDetector().detect(text))
         return spans
 
 
