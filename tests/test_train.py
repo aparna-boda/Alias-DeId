@@ -58,3 +58,17 @@ def test_train_and_detect_end_to_end(tmp_path, monkeypatch):
     report = bench.evaluate(bench.records_from_rows(synthetic_rows(10, seed=2)), detectors)
     assert report.documents == 10
     assert report.placeholders_excluded == 10
+
+
+def test_spans_trimmed_of_edge_whitespace_and_punctuation():
+    rows = [
+        doc(
+            ("Pay ", None),
+            ("Leah Kim,\n", "name"),
+            ("now. Ship to ", None),
+            ("(9 Elm St)", "street_address"),
+        )
+    ]
+    docs, stats = train.to_docs(bench.records_from_rows(rows), spacy.blank("en"))
+    assert [e.text for e in docs[0].ents] == ["Leah Kim", "9 Elm St"]
+    assert stats["kept_PERSON"] == 1 and stats["kept_ADDRESS"] == 1

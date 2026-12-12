@@ -41,6 +41,23 @@ def _spacy():
     return spacy, DocBin
 
 
+def _trim(doc, span, label):
+    """Drop whitespace and punctuation tokens at the edges of a span.
+
+    spaCy cannot train on entities that start or end with them (error E024);
+    labelled spans sometimes include a trailing newline or comma. A trailing
+    full stop is part of the token for abbreviations such as "St." and stays.
+    """
+    start, end = span.start, span.end
+    while start < end and (doc[start].is_space or doc[start].is_punct):
+        start += 1
+    while start < end and (doc[end - 1].is_space or doc[end - 1].is_punct):
+        end -= 1
+    if start >= end:
+        return None
+    return doc.char_span(doc[start].idx, doc[end - 1].idx + len(doc[end - 1]), label=label)
+
+
 def to_docs(records: Iterable, nlp) -> tuple[list, Counter[str]]:
     """Convert benchmark Records to spaCy Docs with entity spans.
 
@@ -60,7 +77,8 @@ def to_docs(records: Iterable, nlp) -> tuple[list, Counter[str]]:
                 stats["skipped_placeholder"] += 1
                 continue
             span = doc.char_span(g.start, g.end, label=label, alignment_mode="expand")
-            if span is None or not span.text.strip():
+            span = _trim(doc, span, label) if span is not None else None
+            if span is None:
                 stats["skipped_unaligned"] += 1
                 continue
             tokens = set(range(span.start, span.end))
