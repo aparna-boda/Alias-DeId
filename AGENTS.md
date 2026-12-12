@@ -16,6 +16,7 @@ src/alias_deid/
   masking.py          AES-SIV alias format, normalise, mask / unmask
   detect.py           regex detectors (+ optional Presidio), name widening, overlap resolution, scrub_text
   structured.py       names/addresses from CSV headers, XML/JSON fields, EDI and SWIFT segments
+  lexicons/           bundled word lists (given names); not under data/, which .gitignore excludes
   clean.py            per-dataset cleaning rules, quarantine reason codes
   pipeline.py         read → clean → quarantine → dedupe → apply policy → reconcile
   demask.py           two-person unmasking with audit log
@@ -66,4 +67,4 @@ Run `ruff check .`, `ruff format --check .` and `pytest -q` before every commit.
 
 ## Roadmap context
 
-v0.1 is built. Next is v0.2: CFPB loader, Presidio NER, accuracy benchmark on the Gretel synthetic finance PII dataset, with a gate of recall ≥ 95% for names and addresses. Spark (v0.3) comes only after that gate passes.
+v0.1 is built. Next is v0.2: CFPB loader, Presidio NER, accuracy benchmark on the Gretel synthetic finance PII dataset, with a gate of recall ≥ 95% for names and addresses on prose documents (decision D-01 in the BRD). Spark (v0.3) comes only after that gate passes.

@@ -125,6 +125,8 @@ Free text is scanned in two layers, and every detected span is replaced with `[K
 
 **Layer 1b: names by cue word (built).** A PERSON pattern finds names after cue words in letters and forms (Dear, Attn:, Borrower:, Signed by, Sincerely, ...), skipping generic phrases such as "Dear Customer" or "From: Acme Bank". Person spans from any detector are widened to a leading title (Mr., Dr.), a preceding first name, following initials or surname, and suffixes (Jr., III), so "Mr. John A. Smith Jr." is masked whole.
 
+**Layer 1b+: known given names (built).** A PERSON pattern for a common given name followed by one or two name words ("Leah Kim", "PRIYA NGUYEN"), checked against a bundled list (`lexicons/first_names.txt`) spanning several naming traditions. Given names that are also common English words (May, Grace, Will, Chase) are left out, and a street type or state code after the name rejects the match. It ranks below NER, so a model's span wins when both fire.
+
 **Layer 1c: structure-aware detection (built, `structured.py`).** In structured text the structure says what a value is: CSV columns by header ("customer_name", "billing_address"), XML tags and JSON keys by name, `Label: value` lines, X12 EDI N1/NM1 (names) and N3 (street) segments, and SWIFT :50:/:59: party fields. Field names for companies, banks, products, IDs and user names are excluded. Structured addresses outrank the ADDRESS regex, because the field marks out the whole address.
 
 **Overlap resolution.** When spans overlap, the higher-priority one wins, then the longer one. Regex spans outrank NER spans, because structured matches are more precise.
@@ -238,7 +240,17 @@ Only aggregate metrics are published. Hand-labelled real samples stay out of the
 | + spaCy transformer model instead of lg (same code as row above) | 70.9% | 80.8% | 33.0% | 73.2% |
 | + cue-word names, name widening (regex + Presidio lg) | 71.7% | 81.5% | 33.8% | 65.4% |
 | + structure-aware detector (regex + Presidio lg) | 79.7% | 86.8% | 37.6% | 63.6% |
-| + middle-initial names, FIX names, EDI contacts (regex + Presidio lg) | **81.3%** | **86.9%** | 38.0% | 63.6% |
+| + middle-initial names, FIX names, EDI contacts (regex + Presidio lg) | 81.3% | 86.9% | 38.0% | 63.6% |
+
+From here the BR-08 gate is measured on prose documents only (decision D-01), and template placeholders such as `[Party Name]` are excluded from scoring (228 in the test split).
+
+| Configuration (prose documents, BR-08 gate) | Names recall | Street-address recall | Precision (all docs) |
+| --- | ---: | ---: | ---: |
+| Same detectors as the row above | 83.1% | 87.9% | 63.6% |
+| + given-name list, placeholders excluded (regex only) | 56.1% | 83.1% | 79.3% |
+| + given-name list, placeholders excluded (regex + Presidio lg) | **84.9%** | **90.2%** | 63.8% |
+
+Structured formats with the same detectors: names 76.8%, street addresses 82.6%.
 
 What the baseline shows:
 
@@ -250,6 +262,8 @@ What the baseline shows:
 - On seven prose document types (email, loan and credit applications, support logs, payment confirmations, claim forms, financial aid applications; 443 documents), recall is 91.5% for names and 94.0% for street addresses.
 - Format-specific rules then lifted names in FIX from 53% to 63%, EDI 38% to 54%, MT940 53% to 58% and SWIFT 62% to 64%. ISDA definitions stay at about 50%.
 - Decision D-01 (12 Dec 2026): the gate covers prose and narrative documents; structured formats are reported separately.
+- Prose types below the gate pull the number down most: ISDA definitions (about 50%, many legal role phrases labelled as names), employment contracts (68%), policyholder reports (78%) and bills of lading (79%).
+- Rule-based gains are now 1–2 points per change. The next large step is likely a model trained on the dataset's own train split (spaCy NER fine-tuned on 50,776 labelled documents, evaluated on the untouched test split).
 - Many Gretel labels (dates, company, IDs, routing numbers, IP addresses) are outside BR-08; whether each must be masked is a policy question for the client.
 
 ## Operations
