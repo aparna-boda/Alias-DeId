@@ -128,6 +128,12 @@ def test_expand_name_adds_title_initials_and_suffix():
     text = "Our client Mr. John A. Smith Jr. paid."
     i = text.index("John")
     assert text[slice(*expand_name(text, i, i + 4))] == "Mr. John A. Smith Jr."
+    text = "We paid Mary Ann Smith in full."
+    i = text.index("Ann")
+    assert text[slice(*expand_name(text, i, i + 9))] == "Mary Ann Smith"
+    text = "Yesterday Ann Smith called."  # sentence start: do not widen left
+    i = text.index("Ann")
+    assert text[slice(*expand_name(text, i, i + 9))] == "Ann Smith"
     text = "Payment from John at Acme Bank"
     i = text.index("John")
     assert text[slice(*expand_name(text, i, i + 4))] == "John"

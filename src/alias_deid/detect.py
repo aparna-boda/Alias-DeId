@@ -454,11 +454,52 @@ _NAME_CUE = re.compile(
     rf"[ \t]*({_FULL_NAME})"
 )
 _HONORIFIC_BEFORE = re.compile(rf"(?:\b{_TITLE}[ \t]+)$")
-_EXTEND_AFTER = re.compile(rf"^(?:[ \t]+{_NAME_TOKEN}){{1,2}}(?=[\s,.;:)!?]|$)")
+_EXTEND_AFTER = re.compile(rf"^(?:[ \t]+{_NAME_TOKEN}){{1,2}}(?=[\s,.;:)!?'’]|$)")
+_EXTEND_BEFORE = re.compile(rf"(?:(?<=[\s(\"])|^)(?:{_NAME_TOKEN}[ \t]+){{1,2}}$")
 _SUFFIX_AFTER = re.compile(r"^,?[ \t]+(?:Jr|Sr|II|III|IV|PhD|MD|Esq|CPA)\b\.?")
 # Words that show a capitalised phrase is not a person ("Dear Customer",
 # "To: The Board", "From: Acme Bank").
 _NOT_NAME_WORDS = {
+    "Dear",
+    "Hello",
+    "Hi",
+    "Contact",
+    "Attn",
+    "Attention",
+    "Borrower",
+    "Applicant",
+    "Name",
+    "Signed",
+    "Sincerely",
+    "Regards",
+    "Thanks",
+    "Please",
+    "Note",
+    "Re",
+    "Subject",
+    "Date",
+    "Amount",
+    "Total",
+    "Payment",
+    "Invoice",
+    "Loan",
+    "Card",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+    "January",
+    "February",
+    "March",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
     "The",
     "This",
     "That",
@@ -516,6 +557,12 @@ _NOT_NAME_WORDS = {
 }
 
 
+def _sentence_start(text: str, i: int) -> bool:
+    """True when position i starts a sentence, where any word is capitalised."""
+    before = text[:i].rstrip(" \t")
+    return not before or before[-1] in ".!?:\n"
+
+
 def _looks_like_name(phrase: str) -> bool:
     words = [w.rstrip(".,") for w in phrase.split()]
     return bool(words) and not any(w in _NOT_NAME_WORDS for w in words)
@@ -527,6 +574,9 @@ def expand_name(text: str, start: int, end: int) -> tuple[int, int]:
     "Mr. John A. Smith Jr." is one name; a model that tags only "John" would
     otherwise leave most of it visible.
     """
+    m = _EXTEND_BEFORE.search(text[max(0, start - 30) : start])
+    if m and _looks_like_name(m.group()) and not _sentence_start(text, start - len(m.group())):
+        start -= len(m.group())
     m = _HONORIFIC_BEFORE.search(text[max(0, start - 8) : start])
     if m:
         start -= len(m.group())
