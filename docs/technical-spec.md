@@ -264,7 +264,9 @@ Structured formats with the same detectors: names 76.8%, street addresses 82.6%.
 | Regex + trained model | 86.5% | 88.3% | 81.5% |
 | Regex + Presidio lg + trained model | **89.5%** | **94.4%** | 64.2% |
 
-The trained model alone beats Presidio on names and is far more precise; combined, addresses are 0.6 points from the gate. Structured formats with all three: names 84.2%, addresses 85.8%.
+The trained model alone beats Presidio on names and is far more precise; combined, addresses are 0.6 points from the gate.
+
+A second run on the same 20,000 documents with more patience (6,000 steps, into a second epoch, dev F about 85%) scored names 89.7% and addresses 94.0% (regex + Presidio + trained), within noise of the first: the model has plateaued at this data size. An empty workflow input had silently fallen back to the 20,000 default; `0` now means all documents explicitly. Structured formats with all three: names 84.2%, addresses 85.8%.
 
 What the baseline shows:
 

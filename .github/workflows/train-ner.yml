@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: "Train on a random sample of N English train documents (blank = all)"
+        description: "Train on a random sample of N English train documents (0 = all)"
         default: "20000"
       epochs:
         description: "Maximum training epochs"
@@ -50,7 +50,8 @@ jobs:
           MAX_STEPS: ${{ inputs.max_steps }}
           PATIENCE: ${{ inputs.patience }}
         run: |
-          alias-deid train-ner --download ${LIMIT:+--limit "$LIMIT"} \
+          # An empty input falls back to the default, so 0 is the explicit "all"
+          alias-deid train-ner --download --limit "${LIMIT:-0}" \
             --epochs "$EPOCHS" --max-steps "$MAX_STEPS" --patience "$PATIENCE" --out output/ner
 
       - name: Score on the test split — regex + trained model
