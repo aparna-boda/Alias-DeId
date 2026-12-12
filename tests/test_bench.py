@@ -181,3 +181,12 @@ def test_gate_recall_by_document_type():
     assert report.gate_by_document_type["Letter"]["names"] == {"total": 1, "recall": 1.0}
     assert report.gate_by_document_type["FpML"]["names"] == {"total": 1, "recall": 0.0}
     assert report.gate_by_document_type["FpML"]["street_address"]["recall"] is None
+
+
+def test_document_type_filter():
+    rows = [
+        doc(("Dear ", None), ("Leah Kim", "name")) | {"document_type": "Email"},
+        doc(("N1*BT*", None), ("Leah Kim", "name")) | {"document_type": "EDI"},
+    ]
+    only = list(bench.records_from_rows(rows, doc_types=["edi"]))
+    assert [r.document_type for r in only] == ["EDI"]

@@ -101,10 +101,18 @@ def parse_spans(raw) -> tuple[GoldSpan, ...]:
     return tuple(spans)
 
 
-def records_from_rows(rows: Iterable[dict], language: str | None = "English") -> Iterator[Record]:
+def records_from_rows(
+    rows: Iterable[dict],
+    language: str | None = "English",
+    doc_types: Sequence[str] | None = None,
+) -> Iterator[Record]:
+    """Yield records for one language (None = all), optionally only some document types."""
+    wanted = {d.lower() for d in doc_types} if doc_types else None
     for row in rows:
         lang = row.get("language") or ""
         if language and lang != language:
+            continue
+        if wanted is not None and (row.get("document_type") or "").lower() not in wanted:
             continue
         text = row.get("generated_text") or ""
         if text:

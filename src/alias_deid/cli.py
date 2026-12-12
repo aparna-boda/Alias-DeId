@@ -74,7 +74,11 @@ def cmd_bench(args: argparse.Namespace) -> int:
     language = None if args.language == "all" else args.language
     names = [n.strip() for n in args.detectors.split(",") if n.strip()]
     report = bench.evaluate(
-        bench.records_from_rows(rows, language=language),
+        bench.records_from_rows(
+            rows,
+            language=language,
+            doc_types=[d.strip() for d in args.doc_types.split(",")] if args.doc_types else None,
+        ),
         bench.build_detectors(names),
         coverage=args.coverage,
         language=args.language,
@@ -113,6 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--split", default="test")
     b.add_argument("--language", default="English", help="a language name, or 'all'")
     b.add_argument("--detectors", default="regex", help="comma list: regex,presidio")
+    b.add_argument("--doc-types", help="comma list of Gretel document types to include")
     b.add_argument("--coverage", type=float, default=0.8)
     b.add_argument("--limit", type=int, default=None)
     b.add_argument("--out", default="output/bench")
