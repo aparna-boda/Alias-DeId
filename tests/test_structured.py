@@ -59,7 +59,7 @@ def test_edi_contact_segment():
 
 
 def test_fix_name_values_only_in_fix_messages():
-    msg = "8=FIX.4.4|35=D|448=Grace Ito|55=AAPL|58=Ordered by Omar Haddad|"
+    msg = "8=FIX.4.4|35=D|448=Grace Ito|55=AAPL|58=Ordered by Torvald Ekk|"
     assert found(msg) == [("PERSON", "Grace Ito")]
     # Same shape outside a FIX message is left to the other detectors
     assert found("Ref|12=Gold Plan|") == []

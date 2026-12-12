@@ -149,3 +149,12 @@ def test_middle_initial_names():
     assert person_spans("Wire approved for John A. Smith today") == ["John A. Smith"]
     assert person_spans("BENEFICIARY JOHN A. SMITH") == ["JOHN A. SMITH"]
     assert person_spans("See Section A. Bank rules") == []
+
+
+def test_known_given_name_followed_by_surname():
+    assert person_spans("The account of Leah Kim was closed.") == ["Leah Kim"]
+    assert person_spans("PRIYA NGUYEN signed the form") == ["PRIYA NGUYEN"]
+    assert person_spans("Contact Diego Fernandez-Lopez today") == ["Diego Fernandez-Lopez"]
+    # Not names: street, state code, company, common-word "given names" left out of the list
+    for text in ("Meet at Victoria Street", "Austin TX 78701 office", "a Grace Period applies"):
+        assert person_spans(text) == [], text

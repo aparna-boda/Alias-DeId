@@ -42,7 +42,7 @@ ROWS = [
         (".", None),
         as_json=True,
     ),
-    doc(("Payment approved for ", None), ("Leah Kim", "name"), (" today.", None)),
+    doc(("Payment approved for ", None), ("Torvald Ekk", "name"), (" today.", None)),
     doc(("Hola ", None), ("Juan Pérez", "name"), language="Spanish"),
 ]
 
@@ -98,7 +98,7 @@ class FakeNer:
 
 def test_gate_passes_when_names_and_addresses_caught():
     ner = FakeNer(
-        [("Maria Alvarez", "PERSON"), ("Leah Kim", "PERSON"), ("12 Harbor Lane", "LOCATION")]
+        [("Maria Alvarez", "PERSON"), ("Torvald Ekk", "PERSON"), ("12 Harbor Lane", "LOCATION")]
     )
     report = bench.evaluate(bench.records_from_rows(ROWS), [RegexDetector(), ner])
     # BR-08 gate passes once names and addresses are caught
@@ -109,7 +109,7 @@ def test_gate_passes_when_names_and_addresses_caught():
 
 
 def test_partial_coverage_below_threshold_is_a_miss():
-    ner = FakeNer([("Leah", "PERSON")])  # 4 of 8 characters
+    ner = FakeNer([("Torv", "PERSON")])  # 4 of 11 characters
     report = bench.evaluate(bench.records_from_rows(ROWS), [ner])
     assert report.labels["name"]["caught"] == 0
     loose = bench.evaluate(bench.records_from_rows(ROWS), [ner], coverage=0.3)
@@ -174,7 +174,7 @@ def test_miss_shapes_reported_without_text(tmp_path):
 def test_gate_recall_by_document_type():
     rows = [
         doc(("Dear ", None), ("Leah Kim", "name"), (",", None)) | {"document_type": "Letter"},
-        doc(("<Party>", None), ("Leah Kim", "name"), ("</Party>", None))
+        doc(("<Party>", None), ("Torvald Ekk", "name"), ("</Party>", None))
         | {"document_type": "FpML"},
     ]
     report = bench.evaluate(bench.records_from_rows(rows), [RegexDetector()])
@@ -212,3 +212,12 @@ def test_gate_covers_prose_only():
     assert report.gate_structured["names"]["recall"] == 0.0
     assert report.gate_all_types["names"]["recall"] == 0.5
     assert bench.is_structured("swift message") and not bench.is_structured("ISDA Definition")
+
+
+def test_template_placeholders_excluded_and_counted():
+    rows = [
+        doc(("Signed: ", None), ("[Party Name]", "name"), (" and ", None), ("Leah Kim", "name"))
+    ]
+    report = bench.evaluate(bench.records_from_rows(rows), [RegexDetector()])
+    assert report.placeholders_excluded == 1
+    assert report.labels["name"]["total"] == 1

@@ -26,7 +26,7 @@ alias-deid = "alias_deid.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-alias_deid = ["policies/*.toml"]
+alias_deid = ["policies/*.toml", "data/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

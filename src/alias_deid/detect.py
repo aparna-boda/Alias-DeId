@@ -458,6 +458,35 @@ _NAME_CUE = re.compile(
 _INITIAL_NAME = re.compile(
     r"\b((?:[A-Z][a-z]+|[A-Z]{2,})[ \t]+[A-Z]\.[ \t]+(?:Mc|Mac|O')?(?:[A-Z][a-z]+|[A-Z]{2,}))\b"
 )
+
+
+def _load_first_names() -> frozenset[str]:
+    from importlib import resources
+
+    text = (resources.files("alias_deid") / "data" / "first_names.txt").read_text("utf-8")
+    words = " ".join(line for line in text.splitlines() if not line.startswith("#")).split()
+    return frozenset(words)
+
+
+FIRST_NAMES = _load_first_names()
+
+# "Leah Kim", "PRIYA NGUYEN", "Omar al-Haddad": a known given name followed by one or
+# two capitalised name words. Ranked below NER (10) so a model's span wins when
+# both fire. Catches names NER misses in lists, labels and short lines.
+_GIVEN_NAME = re.compile(  # lookahead: try every word as a start ("Contact Diego Ruiz")
+    rf"\b(?=((?:[A-Z][a-z]+|[A-Z]{{2,}})(?:[ \t]+(?:{_NAME_TOKEN}|[A-Z]{{3,}})){{1,2}})(?![\w']))"
+)
+
+
+def _given_name_ok(phrase: str) -> bool:
+    """First word a known given name; no street types or state codes after it."""
+    words = phrase.split()
+    if words[0].title() not in FIRST_NAMES:
+        return False
+    rest = [w.rstrip(".") for w in words[1:]]
+    return not any(w.title() in _SUFFIX_WORDS or w in _SUFFIX_WORDS for w in rest)
+
+
 _HONORIFIC_BEFORE = re.compile(rf"(?:\b{_TITLE}[ \t]+)$")
 _EXTEND_AFTER = re.compile(rf"^(?:[ \t]+{_NAME_TOKEN}){{1,2}}(?=[\s,.;:)!?'’]|$)")
 _EXTEND_BEFORE = re.compile(rf"(?:(?<=[\s(\"])|^)(?:{_NAME_TOKEN}[ \t]+){{1,2}}$")
@@ -601,6 +630,7 @@ def expand_name(text: str, start: int, end: int) -> tuple[int, int]:
 _PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     ("PERSON", _NAME_CUE, 15),
     ("PERSON", _INITIAL_NAME, 12),
+    ("PERSON", _GIVEN_NAME, 9),
     ("ADDRESS", re.compile(_STREET), 32),
     ("ADDRESS", re.compile(_EURO), 32),
     ("ADDRESS", re.compile(_PO_BOX, re.IGNORECASE), 32),
@@ -631,6 +661,8 @@ class RegexDetector:
                     s, e = m.start(1), m.end(1)
                     if kind == "PERSON":
                         if not _looks_like_name(text[s:e]):
+                            continue
+                        if pattern is _GIVEN_NAME and not _given_name_ok(text[s:e]):
                             continue
                         s, e = expand_name(text, s, e)
                     spans.append(Span(s, e, kind, prio))

@@ -107,6 +107,7 @@ class BenchReport:
     gate: dict[str, dict] = field(default_factory=dict)
     gate_passed: bool = False
     gate_scope: str = "prose"
+    placeholders_excluded: int = 0
     gate_structured: dict[str, dict] = field(default_factory=dict)
     gate_all_types: dict[str, dict] = field(default_factory=dict)
     miss_shapes: dict[str, int] = field(default_factory=dict)
@@ -212,6 +213,12 @@ def shape(text: str) -> str:
     return out.replace("\n", "⏎")
 
 
+# Synthetic documents sometimes keep template text such as "[Party Name]" and
+# label it as PII. It is not personal data, so it is excluded from scoring and
+# the number excluded is reported.
+_PLACEHOLDER = re.compile(r"^\s*\[[^\[\]]{1,60}\]\s*$")
+
+
 def _covered(span: GoldSpan, predicted: list[tuple[int, int]]) -> int:
     covered = 0
     for s, e in predicted:
@@ -232,7 +239,7 @@ def evaluate(
 ) -> BenchReport:
     scores: dict[str, LabelScore] = {}
     by_kind: Counter[str] = Counter()
-    n_docs = n_pred = n_pred_ok = 0
+    n_docs = n_pred = n_pred_ok = n_placeholders = 0
     miss_shapes: Counter[str] = Counter()
     gate_lookup = {lbl: grp for grp, lbls in GATE_LABELS.items() for lbl in lbls}
     gate_counts: dict[str, Counter[str]] = {"prose": Counter(), "structured": Counter()}
@@ -251,6 +258,9 @@ def evaluate(
                 n_pred_ok += 1
         for g in rec.spans:
             if g.end <= g.start:
+                continue
+            if _PLACEHOLDER.match(rec.text[g.start : g.end]):
+                n_placeholders += 1  # template text such as "[Party Name]", not personal data
                 continue
             sc = scores.setdefault(g.label, LabelScore(g.label))
             sc.total += 1
@@ -276,6 +286,7 @@ def evaluate(
                 c[f"{grp}_caught"] += int(hit)
 
     report = BenchReport(
+        placeholders_excluded=n_placeholders,
         detectors=list(detector_names),
         language=language or "all",
         documents=n_docs,
@@ -336,7 +347,8 @@ def to_markdown(report: BenchReport) -> str:
         "",
         (
             f"{report.documents:,} {report.language} documents · span caught when "
-            f"≥ {report.coverage:.0%} of its characters are masked"
+            f"≥ {report.coverage:.0%} of its characters are masked · "
+            f"{report.placeholders_excluded:,} template placeholders like [Party Name] excluded"
         ),
         "",
         "| Gate (BR-08, prose documents) | Spans | Caught | Recall | Target | Result |",
