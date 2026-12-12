@@ -165,6 +165,19 @@ def test_miss_shapes_reported_without_text(tmp_path):
     report = bench.evaluate(
         bench.records_from_rows(rows), [RegexDetector()], miss_labels=["street_address"]
     )
-    assert report.miss_shapes == {"none    Aa 9, Aa Aa": 1}
+    # Shape of the 10 characters before the span, then the span's own shape
+    assert report.miss_shapes == {"none           Aa  | Aa 9, Aa Aa": 1}
     _, m = bench.write_report(report, tmp_path, "x")
     assert "Rose" not in m.read_text()
+
+
+def test_gate_recall_by_document_type():
+    rows = [
+        doc(("Dear ", None), ("Leah Kim", "name"), (",", None)) | {"document_type": "Letter"},
+        doc(("<Party>", None), ("Leah Kim", "name"), ("</Party>", None))
+        | {"document_type": "FpML"},
+    ]
+    report = bench.evaluate(bench.records_from_rows(rows), [RegexDetector()])
+    assert report.gate_by_document_type["Letter"]["names"] == {"total": 1, "recall": 1.0}
+    assert report.gate_by_document_type["FpML"]["names"] == {"total": 1, "recall": 0.0}
+    assert report.gate_by_document_type["FpML"]["street_address"]["recall"] is None

@@ -55,6 +55,7 @@ class Record:
     text: str
     language: str
     spans: tuple[GoldSpan, ...]
+    document_type: str = ""
 
 
 @dataclass
@@ -83,6 +84,7 @@ class BenchReport:
     gate: dict[str, dict] = field(default_factory=dict)
     gate_passed: bool = False
     miss_shapes: dict[str, int] = field(default_factory=dict)
+    gate_by_document_type: dict[str, dict] = field(default_factory=dict)
 
 
 def parse_spans(raw) -> tuple[GoldSpan, ...]:
@@ -106,7 +108,9 @@ def records_from_rows(rows: Iterable[dict], language: str | None = "English") ->
             continue
         text = row.get("generated_text") or ""
         if text:
-            yield Record(text, lang, parse_spans(row.get("pii_spans")))
+            yield Record(
+                text, lang, parse_spans(row.get("pii_spans")), row.get("document_type") or ""
+            )
 
 
 def load_parquet(paths: Sequence[Path]) -> Iterator[dict]:
@@ -114,8 +118,9 @@ def load_parquet(paths: Sequence[Path]) -> Iterator[dict]:
         import pyarrow.parquet as pq
     except ImportError as exc:  # pragma: no cover
         raise RuntimeError("install the bench extra: pip install 'alias-deid[bench]'") from exc
-    cols = ["generated_text", "language", "pii_spans"]
+    wanted = ["generated_text", "language", "pii_spans", "document_type"]
     for p in paths:
+        cols = [c for c in wanted if c in pq.read_schema(p).names]
         yield from pq.read_table(p, columns=cols).to_pylist()
 
 
@@ -188,6 +193,8 @@ def evaluate(
     by_kind: Counter[str] = Counter()
     n_docs = n_pred = n_pred_ok = 0
     miss_shapes: Counter[str] = Counter()
+    gate_lookup = {lbl: grp for grp, lbls in GATE_LABELS.items() for lbl in lbls}
+    by_doc: dict[str, Counter[str]] = {}
 
     for rec in records:
         if limit is not None and n_docs >= limit:
@@ -206,12 +213,21 @@ def evaluate(
             sc = scores.setdefault(g.label, LabelScore(g.label))
             sc.total += 1
             got = _covered(g, intervals)
-            if got >= coverage * (g.end - g.start):
+            hit = got >= coverage * (g.end - g.start)
+            if hit:
                 sc.caught += 1
             elif g.label in miss_labels:
                 part = "none" if got == 0 else "partial"
                 prefix = f"{g.label:15} " if len(miss_labels) > 1 else ""
-                miss_shapes[f"{prefix}{part:7} {shape(rec.text[g.start : g.end])}"] += 1
+                before = shape(rec.text[max(0, g.start - 12) : g.start]).replace("⏎", "⏎")
+                miss_shapes[
+                    f"{prefix}{part:7} {before[-10:]:>10} | {shape(rec.text[g.start : g.end])}"
+                ] += 1
+            grp = gate_lookup.get(g.label)
+            if grp and rec.document_type:
+                c = by_doc.setdefault(rec.document_type, Counter())
+                c[f"{grp}_total"] += 1
+                c[f"{grp}_caught"] += int(hit)
 
     report = BenchReport(
         detectors=list(detector_names),
@@ -243,6 +259,16 @@ def evaluate(
         }
     report.gate_passed = all(g["passed"] for g in report.gate.values())
     report.miss_shapes = dict(miss_shapes.most_common(40 * max(1, len(miss_labels))))
+    for doc_type, c in by_doc.items():
+        report.gate_by_document_type[doc_type] = {
+            grp: {
+                "total": c[f"{grp}_total"],
+                "recall": round(c[f"{grp}_caught"] / c[f"{grp}_total"], 4)
+                if c[f"{grp}_total"]
+                else None,
+            }
+            for grp in GATE_LABELS
+        }
     return report
 
 
@@ -277,8 +303,33 @@ def to_markdown(report: BenchReport) -> str:
     ]
     for label, s in report.labels.items():
         lines.append(f"| {label} | {s['total']:,} | {s['caught']:,} | {s['recall']:.1%} |")
+    if report.gate_by_document_type:
+        rows = sorted(
+            report.gate_by_document_type.items(),
+            key=lambda kv: -sum((v["total"] or 0) for v in kv[1].values()),
+        )[:25]
+        lines += [
+            "",
+            "Gate recall by document type (top 25 by labelled spans):",
+            "",
+            "| Document type | Names | Names recall | Addresses | Address recall |",
+            "| --- | ---: | ---: | ---: | ---: |",
+        ]
+        for doc_type, v in rows:
+            n, a = v["names"], v["street_address"]
+
+            def pct(x):
+                return "—" if x["recall"] is None else f"{x['recall']:.0%}"
+
+            lines.append(f"| {doc_type} | {n['total']} | {pct(n)} | {a['total']} | {pct(a)} |")
     if report.miss_shapes:
-        lines += ["", "Most common shapes of missed spans (no content, format only):", "", "```"]
+        lines += [
+            "",
+            "Most common shapes of missed spans, with the 10 characters before them",
+            "(no content, format only):",
+            "",
+            "```",
+        ]
         lines += [f"{n:5}  {s}" for s, n in report.miss_shapes.items()]
         lines.append("```")
     return "\n".join(lines) + "\n"
