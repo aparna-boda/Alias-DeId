@@ -190,3 +190,6 @@ def test_document_type_filter():
     ]
     only = list(bench.records_from_rows(rows, doc_types=["edi"]))
     assert [r.document_type for r in only] == ["EDI"]
+    rows[0]["document_type"] = "SWIFT Message"
+    only = list(bench.records_from_rows(rows, doc_types=["swift_message"]))
+    assert [r.document_type for r in only] == ["SWIFT Message"]

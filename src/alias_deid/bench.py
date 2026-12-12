@@ -106,13 +106,20 @@ def records_from_rows(
     language: str | None = "English",
     doc_types: Sequence[str] | None = None,
 ) -> Iterator[Record]:
-    """Yield records for one language (None = all), optionally only some document types."""
-    wanted = {d.lower() for d in doc_types} if doc_types else None
+    """Yield records for one language (None = all), optionally only some document types.
+
+    Document types match case-insensitively; '_' stands for a space ("SWIFT_Message").
+    """
+
+    def norm(s: str) -> str:
+        return s.replace("_", " ").strip().lower()
+
+    wanted = {norm(d) for d in doc_types} if doc_types else None
     for row in rows:
         lang = row.get("language") or ""
         if language and lang != language:
             continue
-        if wanted is not None and (row.get("document_type") or "").lower() not in wanted:
+        if wanted is not None and norm(row.get("document_type") or "") not in wanted:
             continue
         text = row.get("generated_text") or ""
         if text:
