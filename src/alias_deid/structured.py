@@ -59,6 +59,7 @@ _KV = re.compile(r"(?m)^[ \t-]*([A-Za-z][\w .'/-]{0,40}?)[ \t]*[:=][ \t]*([^\n:=
 # --- X12 EDI: N1*BT*Name~  NM1*IL*1*Last*First*Middle~  N3*Street~ -----------
 _EDI_N1 = re.compile(r"\bN1\*[A-Z0-9]{2}\*([^*~\n]+)")
 _EDI_NM1 = re.compile(r"\bNM1\*[A-Z0-9]{2}\*1\*([^*~\n]+(?:\*[^*~\n]*){0,2})")
+_EDI_PER = re.compile(r"\bPER\*[A-Z0-9]{2}\*([^*~\n]+)")
 _EDI_N3 = re.compile(r"\bN3\*([^*~\n]+(?:\*[^*~\n]+)?)")
 
 # --- SWIFT MT: :50K: ordering customer, :59: beneficiary ---------------------
@@ -87,11 +88,32 @@ def _key_value(text: str) -> list[Span]:
 
 def _edi(text: str) -> list[Span]:
     spans = []
-    for pattern, kind in ((_EDI_N1, "PERSON"), (_EDI_NM1, "PERSON"), (_EDI_N3, "ADDRESS")):
+    for pattern, kind in (
+        (_EDI_N1, "PERSON"),
+        (_EDI_NM1, "PERSON"),
+        (_EDI_PER, "PERSON"),
+        (_EDI_N3, "ADDRESS"),
+    ):
         for m in pattern.finditer(text):
             if _value_ok(m.group(1)):
                 spans.append(_span(kind, m.start(1), m.group(1)))
     return spans
+
+
+# --- FIX protocol: tag=value pairs separated by | or SOH ----------------------
+# Free-text tags hold party and contact names; a value of two or three name
+# words (letters only, title case, optional initial) is treated as a person.
+_FIX_MSG = re.compile(r"(?:^|[|\x01])(?:8=FIX|35=)")
+_FIX_NAME = re.compile(
+    r"(?:^|[|\x01])\d{1,5}=((?:[A-Z][a-z]+|[A-Z]\.)(?:[ _](?:Mc|Mac|O')?(?:[A-Z][a-z]+|[A-Z]\.)){1,3})"
+    r"(?=[|\x01\n]|$)"
+)
+
+
+def _fix(text: str) -> list[Span]:
+    if not _FIX_MSG.search(text):
+        return []
+    return [_span("PERSON", m.start(1), m.group(1)) for m in _FIX_NAME.finditer(text)]
 
 
 def _swift(text: str) -> list[Span]:
@@ -149,4 +171,4 @@ class StructuredDetector:
     """Names and addresses identified by field names, tags and segment codes."""
 
     def detect(self, text: str) -> list[Span]:
-        return _key_value(text) + _edi(text) + _swift(text) + _csv_blocks(text)
+        return _key_value(text) + _edi(text) + _fix(text) + _swift(text) + _csv_blocks(text)

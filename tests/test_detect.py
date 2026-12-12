@@ -143,3 +143,9 @@ def test_scrub_masks_person(masker):
     out, counts = scrub_text("Dear Leah Kim, your card is ready.", masker)
     assert "[PERSON:al1.k1." in out and "Leah" not in out
     assert counts == {"PERSON": 1}
+
+
+def test_middle_initial_names():
+    assert person_spans("Wire approved for John A. Smith today") == ["John A. Smith"]
+    assert person_spans("BENEFICIARY JOHN A. SMITH") == ["JOHN A. SMITH"]
+    assert person_spans("See Section A. Bank rules") == []

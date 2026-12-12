@@ -414,7 +414,7 @@ _US_TAIL = rf"(?:[,\n]\s*{_CITY},?\s+[A-Z]{{2}}\s+\d{{5}}(?:-\d{{4}})?)"
 _UK_POSTCODE = r"[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}"
 _UK_TAIL = rf"(?:[,\n]\s*{_CITY},?\s+{_UK_POSTCODE})"
 _ZIP_FIRST_TAIL = rf"(?:[,\n]\s*\d{{4,5}},?\s+{_CITY})"
-_CA_TAIL = rf"(?:[,\n]\s*{_CITY},\s*[A-Z]{{2}},?\s+[A-Z]\d[A-Z]\s?\d[A-Z]\d)"
+_CA_TAIL = rf"(?:[,\n]\s*{_CITY},\s*[A-Z]{{2}},?\s*[A-Z]\d[A-Z]\s?\d[A-Z]\d)"
 _CITY_TAIL = rf"(?:[,\n]\s*{_CITY}(?=[,.;)\n]|\s+(?:and|or|is|was|to|in|for)\b|$))"
 _STREET = (
     rf"\b\d{{1,6}}[A-Za-z]?(?:-\d{{1,6}})?[ \t]+"
@@ -452,6 +452,11 @@ _NAME_CUE = re.compile(
     r"Approved by|approved by|Submitted by|submitted by|Contact:|To:|From:)"
     r"|(?:Sincerely|Regards|Best regards|Kind regards|Respectfully|Thank you),?\s*\n)"
     rf"[ \t]*({_FULL_NAME})"
+)
+# "John A. Smith" / "JOHN A. SMITH": a middle initial between two name words is a
+# strong signal on its own, and NER models often miss these, especially in capitals.
+_INITIAL_NAME = re.compile(
+    r"\b((?:[A-Z][a-z]+|[A-Z]{2,})[ \t]+[A-Z]\.[ \t]+(?:Mc|Mac|O')?(?:[A-Z][a-z]+|[A-Z]{2,}))\b"
 )
 _HONORIFIC_BEFORE = re.compile(rf"(?:\b{_TITLE}[ \t]+)$")
 _EXTEND_AFTER = re.compile(rf"^(?:[ \t]+{_NAME_TOKEN}){{1,2}}(?=[\s,.;:)!?'’]|$)")
@@ -565,7 +570,9 @@ def _sentence_start(text: str, i: int) -> bool:
 
 def _looks_like_name(phrase: str) -> bool:
     words = [w.rstrip(".,") for w in phrase.split()]
-    return bool(words) and not any(w in _NOT_NAME_WORDS for w in words)
+    return bool(words) and not any(
+        w in _NOT_NAME_WORDS or w.title() in _NOT_NAME_WORDS for w in words
+    )
 
 
 def expand_name(text: str, start: int, end: int) -> tuple[int, int]:
@@ -593,6 +600,7 @@ def expand_name(text: str, start: int, end: int) -> tuple[int, int]:
 
 _PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     ("PERSON", _NAME_CUE, 15),
+    ("PERSON", _INITIAL_NAME, 12),
     ("ADDRESS", re.compile(_STREET), 32),
     ("ADDRESS", re.compile(_EURO), 32),
     ("ADDRESS", re.compile(_PO_BOX, re.IGNORECASE), 32),

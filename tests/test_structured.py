@@ -52,3 +52,19 @@ def test_edi_segments():
 def test_swift_party_fields():
     text = ":20:REF123\n:50K:/12345678\nMARIA ALVAREZ\n12 HIGH STREET LONDON\n:71A:SHA"
     assert found(text) == [("PERSON", "MARIA ALVAREZ"), ("ADDRESS", "12 HIGH STREET LONDON")]
+
+
+def test_edi_contact_segment():
+    assert found("PER*IC*Leah Kim*TE*5550001111~") == [("PERSON", "Leah Kim")]
+
+
+def test_fix_name_values_only_in_fix_messages():
+    msg = "8=FIX.4.4|35=D|448=Grace Ito|55=AAPL|58=Ordered by Omar Haddad|"
+    assert found(msg) == [("PERSON", "Grace Ito")]
+    # Same shape outside a FIX message is left to the other detectors
+    assert found("Ref|12=Gold Plan|") == []
+
+
+def test_canadian_address_without_spaces():
+    text = "Ship: 123 Maple Street,Toronto,ON,M5V2T6,CA"
+    assert found(text, kinds=("ADDRESS",)) == [("ADDRESS", "123 Maple Street,Toronto,ON,M5V2T6")]
