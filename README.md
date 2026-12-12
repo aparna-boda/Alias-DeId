@@ -121,7 +121,7 @@ Requirements come from the [business requirements document](docs/brd.md) written
 | BR-05 | Same borrower, same alias across files | Done, tested |
 | BR-06 | Complaint narratives scanned for missed identifiers | Done: CFPB policy + narrative scan, tested |
 | BR-07 | Financial identifiers detected and masked | Done for loan numbers, SSN, EIN, cards, accounts, phone, email |
-| BR-08 | At least 95% recall on names and addresses | Prose documents (gate, D-01): names 89.5%, street addresses 94.4% with the trained model; target 95% ([details](docs/technical-spec.md#testing-and-accuracy-plan)) |
+| BR-08 | At least 95% recall on names and addresses | Prose documents (gate, D-01): names 89.9%, street addresses 94.7% with the trained model; target 95% ([details](docs/technical-spec.md#testing-and-accuracy-plan)) |
 | BR-09 – BR-11 | Two-person demask with audit log | Done, tested (Python API) |
 | BR-12 | Quarantine for bad records | Done, tested |
 | BR-13 | Reconciliation on every run | Done, tested |
@@ -131,7 +131,7 @@ Requirements come from the [business requirements document](docs/brd.md) written
 ## Roadmap
 
 - [x] **v0.1** Reference pipeline, policy, AES-SIV masking, regex detection, demask with audit, reconciliation, CI
-- [ ] **v0.2** ~~Accuracy benchmark~~ (done) · ~~street-address detector~~ · ~~structure-aware detection (CSV, XML, JSON, EDI, SWIFT)~~ · ~~trained NER model~~ (names 89.5%, addresses 94.4%) · ~~CFPB loader~~ · prose names → 95% · prose addresses → 95% · CFPB loader
+- [ ] **v0.2** ~~Accuracy benchmark~~ (done) · ~~street-address detector~~ · ~~structure-aware detection (CSV, XML, JSON, EDI, SWIFT)~~ · ~~trained NER model~~ (names 89.9%, addresses 94.7%) · ~~CFPB loader~~ · prose names → 95% · prose addresses → 95% · CFPB loader
 - [ ] **v0.3** Spark job applying the same policy at 11M-row scale; Parquet output; results checked against the reference pipeline
 - [ ] **v0.4** Docker Compose with LocalStack S3 and Airflow DAG; quarantine and masked buckets
 - [ ] **v0.5** Re-identification controls: amount banding, small-group suppression

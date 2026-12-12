@@ -266,7 +266,17 @@ Structured formats with the same detectors: names 76.8%, street addresses 82.6%.
 
 The trained model alone beats Presidio on names and is far more precise; combined, addresses are 0.6 points from the gate.
 
-A second run on the same 20,000 documents with more patience (6,000 steps, into a second epoch, dev F about 85%) scored names 89.7% and addresses 94.0% (regex + Presidio + trained), within noise of the first: the model has plateaued at this data size. An empty workflow input had silently fallen back to the 20,000 default; `0` now means all documents explicitly. Structured formats with all three: names 84.2%, addresses 85.8%.
+A second run on the same 20,000 documents with more patience (6,000 steps, into a second epoch, dev F about 85%) scored names 89.7% and addresses 94.0% (regex + Presidio + trained), within noise of the first: the model has plateaued at this data size. An empty workflow input had silently fallen back to the 20,000 default; `0` now means all documents explicitly.
+
+A third run on all 25,948 English train documents (23,354 train, 2,594 dev; 38,487 person and 18,621 address spans; dev F about 87%) is the best so far, but by little:
+
+| Training run (prose documents, BR-08 gate) | Names, regex + trained | Names, + Presidio | Addresses, regex + trained | Addresses, + Presidio |
+| --- | ---: | ---: | ---: | ---: |
+| 1: 20,000 docs | 86.5% | 89.5% | 88.3% | 94.4% |
+| 2: same 20,000, patience 6,000 | 86.6% | 89.7% | 87.9% | 94.0% |
+| 3: all 25,948 docs | 87.7% | **89.9%** | 88.8% | **94.7%** |
+
+More data and longer training add about half a point. Addresses are 0.3 points from the gate; names are about 5 points short. The next levers are model capacity (static word vectors, or a transformer encoder) rather than more of the same training. Structured formats with all three: names 84.2%, addresses 85.8%.
 
 What the baseline shows:
 
