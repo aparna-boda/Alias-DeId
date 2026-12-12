@@ -1,0 +1,68 @@
+name: Train NER
+
+# Trains a names/addresses model on the TRAIN split of the Gretel synthetic
+# finance PII dataset, then scores it with the benchmark on the TEST split,
+# which training never sees. Data is downloaded at run time; nothing is committed.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Train on a random sample of N English train documents (blank = all)"
+        default: "20000"
+      epochs:
+        description: "Maximum training epochs"
+        default: "3"
+      max_steps:
+        description: "Maximum training steps (0 = no limit)"
+        default: "0"
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
+    env:
+      ALIAS_DEID_SPACY_MODEL: en_core_web_lg
+      ALIAS_DEID_NER_MODEL: output/ner/model/model-best
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-gretel-finance-pii-train-test
+      - name: Install
+        run: |
+          pip install -e ".[bench,ner,train]"
+          python -m spacy download en_core_web_lg
+
+      - name: Train on the train split
+        env:
+          LIMIT: ${{ inputs.limit }}
+          EPOCHS: ${{ inputs.epochs }}
+          MAX_STEPS: ${{ inputs.max_steps }}
+        run: |
+          alias-deid train-ner --download ${LIMIT:+--limit "$LIMIT"} \
+            --epochs "$EPOCHS" --max-steps "$MAX_STEPS" --out output/ner
+
+      - name: Score on the test split — regex + trained model
+        run: |
+          alias-deid bench --download --detectors regex,trained --out output/bench \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Score on the test split — regex + Presidio + trained model
+        run: |
+          alias-deid bench --download --detectors regex,presidio,trained \
+            --miss-shapes name,street_address --out output/bench | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ner-model-and-report
+          path: |
+            output/ner/model/model-best/
+            output/ner/config.cfg
+            output/bench/

@@ -91,6 +91,23 @@ def cmd_bench(args: argparse.Namespace) -> int:
     return 0 if (report.gate_passed or not args.enforce_gate) else 1
 
 
+def cmd_train_ner(args: argparse.Namespace) -> int:
+    from . import train
+
+    if not (args.download or args.data):
+        print("error: give --data FILES or --download", file=sys.stderr)
+        return 2
+    paths = bench.download(split="train") if args.download else [Path(p) for p in args.data]
+    rows = bench.load_jsonl(paths) if paths[0].suffix == ".jsonl" else bench.load_parquet(paths)
+    records = train.sample(bench.records_from_rows(rows, language=args.language), args.limit)
+    model, stats = train.train(
+        records, Path(args.out), max_epochs=args.epochs, max_steps=args.max_steps
+    )
+    print(json.dumps(dict(stats), indent=2))
+    print(f"model: {model}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="alias-deid", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
@@ -128,6 +145,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     b.add_argument("--enforce-gate", action="store_true", help="exit 1 if BR-08 gate fails")
     b.set_defaults(func=cmd_bench)
+
+    t = sub.add_parser("train-ner", help="train a names/addresses model on the Gretel train split")
+    t.add_argument("--data", nargs="+", help="local .parquet or .jsonl files (train split only)")
+    t.add_argument("--download", action="store_true", help="download the train split")
+    t.add_argument("--language", default="English")
+    t.add_argument("--limit", type=int, default=None, help="train on a random sample of N docs")
+    t.add_argument("--epochs", type=int, default=3)
+    t.add_argument("--max-steps", type=int, default=0)
+    t.add_argument("--out", default="output/ner")
+    t.set_defaults(func=cmd_train_ner)
 
     c = sub.add_parser("scrub", help="mask PII in free text read from stdin")
     c.set_defaults(func=cmd_scrub)

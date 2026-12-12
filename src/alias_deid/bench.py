@@ -439,6 +439,10 @@ def build_detectors(names: Sequence[str]) -> list[Detector]:
             from .detect import PresidioDetector
 
             detectors.append(PresidioDetector())
+        elif n == "trained":
+            from .detect import TrainedNerDetector
+
+            detectors.append(TrainedNerDetector())
         else:
-            raise ValueError(f"unknown detector {n!r}; use regex or presidio")
+            raise ValueError(f"unknown detector {n!r}; use regex, presidio or trained")
     return detectors

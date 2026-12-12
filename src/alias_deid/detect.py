@@ -714,6 +714,35 @@ class PresidioDetector:
         return spans
 
 
+class TrainedNerDetector:
+    """A spaCy model trained on the Gretel train split (see train.py).
+
+    Emits PERSON and ADDRESS spans. Ranked just above Presidio (10): it was
+    trained for exactly these labels in financial documents.
+    """
+
+    def __init__(self, model_path: str | None = None) -> None:
+        import os
+
+        try:
+            import spacy
+        except ImportError as exc:  # pragma: no cover
+            raise RuntimeError("install the train extra: pip install 'alias-deid[train]'") from exc
+        path = model_path or os.environ.get("ALIAS_DEID_NER_MODEL")
+        if not path:
+            raise RuntimeError("set ALIAS_DEID_NER_MODEL to a trained model directory")
+        self._nlp = spacy.load(path)
+
+    def detect(self, text: str) -> list[Span]:
+        spans = []
+        for ent in self._nlp(text).ents:
+            s, e = ent.start_char, ent.end_char
+            if ent.label_ == "PERSON":
+                s, e = expand_name(text, s, e)
+            spans.append(Span(s, e, ent.label_, 11))
+        return spans
+
+
 def resolve_overlaps(spans: Iterable[Span]) -> list[Span]:
     """Keep the best non-overlapping spans: higher priority first, then longer."""
     chosen: list[Span] = []
