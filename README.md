@@ -56,11 +56,15 @@ pip install -e ".[dev]"
 # 1. Create a key (prints shell exports; never commit it)
 eval "$(alias-deid keygen --key-id k2026)"
 
-# 2. Generate synthetic PPP-shaped data with real-world mess
+# 2. Generate synthetic PPP-shaped data with real-world mess (or --dataset cfpb)
 alias-deid sample --rows 5000 --out data/sample
 
 # 3. Run the pipeline
 alias-deid run data/sample/*.csv --out output
+
+# 3b. CFPB complaints: narratives are scanned for identifiers the CFPB's scrubbing missed
+alias-deid sample --dataset cfpb --rows 2000 --out data/cfpb
+alias-deid run data/cfpb/*.csv --policy cfpb --out output/cfpb
 
 # 4. Scrub free text
 echo "Call me at 555-201-7788, acct ending in 4417" | alias-deid scrub
@@ -115,7 +119,7 @@ Requirements come from the [business requirements document](docs/brd.md) written
 | BR-03 | Location kept, with re-identification controls | ZIP3 done; small-group suppression planned |
 | BR-04 | Lender names stay readable | Done |
 | BR-05 | Same borrower, same alias across files | Done, tested |
-| BR-06 | Complaint narratives scanned for missed identifiers | Regex done; NER optional; CFPB loader planned |
+| BR-06 | Complaint narratives scanned for missed identifiers | Done: CFPB policy + narrative scan, tested |
 | BR-07 | Financial identifiers detected and masked | Done for loan numbers, SSN, EIN, cards, accounts, phone, email |
 | BR-08 | At least 95% recall on names and addresses | Prose documents (gate, D-01): names 89.5%, street addresses 94.4% with the trained model; target 95% ([details](docs/technical-spec.md#testing-and-accuracy-plan)) |
 | BR-09 – BR-11 | Two-person demask with audit log | Done, tested (Python API) |
@@ -127,7 +131,7 @@ Requirements come from the [business requirements document](docs/brd.md) written
 ## Roadmap
 
 - [x] **v0.1** Reference pipeline, policy, AES-SIV masking, regex detection, demask with audit, reconciliation, CI
-- [ ] **v0.2** ~~Accuracy benchmark~~ (done) · ~~street-address detector~~ · ~~structure-aware detection (CSV, XML, JSON, EDI, SWIFT)~~ · ~~trained NER model~~ (names 89.5%, addresses 94.4%) · prose names → 95% · prose addresses → 95% · CFPB loader
+- [ ] **v0.2** ~~Accuracy benchmark~~ (done) · ~~street-address detector~~ · ~~structure-aware detection (CSV, XML, JSON, EDI, SWIFT)~~ · ~~trained NER model~~ (names 89.5%, addresses 94.4%) · ~~CFPB loader~~ · prose names → 95% · prose addresses → 95% · CFPB loader
 - [ ] **v0.3** Spark job applying the same policy at 11M-row scale; Parquet output; results checked against the reference pipeline
 - [ ] **v0.4** Docker Compose with LocalStack S3 and Airflow DAG; quarantine and masked buckets
 - [ ] **v0.5** Re-identification controls: amount banding, small-group suppression

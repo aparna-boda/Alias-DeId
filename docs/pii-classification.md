@@ -44,3 +44,29 @@ Column names follow the public PPP FOIA CSV files. Check them against the header
 - A `pii` or `special_category` column can never be set to `keep`; the policy fails to load.
 - Every masked column must name a domain. Columns in the same domain share aliases and can be joined.
 - Logs, run reports and the demask audit log never contain values from `pii` columns.
+
+---
+
+# PII classification matrix — CFPB consumer complaints
+
+The policy is [`src/alias_deid/policies/cfpb.toml`](../src/alias_deid/policies/cfpb.toml). Columns follow the [CFPB field reference](https://cfpb.github.io/api/ccdb/fields.html) plus the three extra columns in the CSV download (narrative, consent, disputed).
+
+| Column | Description | Class | Action | Why |
+| --- | --- | --- | --- | --- |
+| Date received | Date the CFPB received the complaint | internal | keep | Standardised to ISO dates |
+| Product, Sub-product, Issue, Sub-issue | Categories chosen by the consumer | internal | keep | Core of the analysis |
+| Consumer complaint narrative | Consumer's own description, scrubbed to XXXX by the CFPB | pii | scan_text | Names, account fragments and contact details can slip through the CFPB's scrubbing (BR-06) |
+| Company public response | Company's optional public response | internal | keep | |
+| Company | The company complained about | public | keep | Lender comparison (BR-04) |
+| State | Consumer's mailing state | public | keep | |
+| ZIP code | 5-digit, 3-digit or blank, as published by the CFPB | quasi_identifier | zip3 | Same 3-digit rule as PPP (C-02) |
+| Tags | "Older American" (62+), "Servicemember" | special_category | drop | Reveals age and military status; not needed |
+| Consumer consent provided? | Whether the narrative may be published | internal | keep | |
+| Submitted via | Web, phone, referral, ... | internal | keep | |
+| Date sent to company | Date forwarded to the company | internal | keep | |
+| Company response to consumer | How the company closed it | internal | keep | Core of the analysis |
+| Timely response? | Yes / no | internal | keep | |
+| Consumer disputed? | Yes / no / N/A | internal | keep | |
+| Complaint ID | Public complaint number | quasi_identifier | mask (`cfpb_complaint_id`) | Links back to the published complaint and narrative |
+
+The narrative scan keeps the CFPB's own placeholders (`XXXX`, `XX/XX/XXXX`) and bracketed amounts (`{$500.00}`) as they are.

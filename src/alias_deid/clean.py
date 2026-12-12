@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 _DIGITS = re.compile(r"^\d+$")
 _STATE = re.compile(r"^[A-Z]{2}$")
 _ZIP = re.compile(r"^(\d{3,5})(?:-\d{4})?$")
-_DATE_FORMATS = ("%m/%d/%Y", "%Y-%m-%d")
+_DATE_FORMATS = ("%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y")
 
 
 def _amount(text: str) -> float | None:
@@ -79,5 +79,41 @@ def clean_ppp_row(
 
     if r.get("BorrowerName"):
         r["BorrowerName"] = re.sub(r"\s+", " ", r["BorrowerName"])
+
+    return r, reasons
+
+
+_CFPB_ZIP = re.compile(r"^(\d{3})(\d{2}|XX)?(?:-\d{4})?$", re.IGNORECASE)
+
+
+def clean_cfpb_row(
+    row: dict[str, str], required: tuple[str, ...]
+) -> tuple[dict[str, str], list[str]]:
+    """CFPB complaints: IDs, dates, state and the CFPB's 5-digit / 3-digit / blank ZIPs."""
+    r = {k: (v or "").strip() for k, v in row.items()}
+    reasons = [f"missing:{col}" for col in required if not r.get(col)]
+
+    if r.get("Complaint ID") and not _DIGITS.match(r["Complaint ID"]):
+        reasons.append("bad_format:Complaint ID")
+
+    for col in ("Date received", "Date sent to company"):
+        if r.get(col):
+            iso = _date(r[col])
+            if iso is None:
+                reasons.append(f"bad_format:{col}")
+            else:
+                r[col] = iso
+
+    if r.get("State"):
+        r["State"] = r["State"].upper()
+        if not _STATE.match(r["State"]):
+            reasons.append("bad_format:State")
+
+    if r.get("ZIP code"):
+        m = _CFPB_ZIP.match(r["ZIP code"])
+        if m:
+            r["ZIP code"] = m.group(1) + (m.group(2) or "").upper()
+        else:
+            reasons.append("bad_format:ZIP code")
 
     return r, reasons

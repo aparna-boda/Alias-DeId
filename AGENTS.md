@@ -10,7 +10,7 @@ A pipeline that de-identifies financial data (SBA PPP loans, CFPB complaints) wi
 
 ```
 src/alias_deid/
-  policies/ppp.toml   column classification + action per dataset (the allow-list)
+  policies/*.toml     column classification + action per dataset: ppp, cfpb (the allow-list)
   policy.py           loads and validates policies
   keys.py             key ring, key ids, rotation
   masking.py          AES-SIV alias format, normalise, mask / unmask
@@ -21,7 +21,8 @@ src/alias_deid/
   pipeline.py         read → clean → quarantine → dedupe → apply policy → reconcile
   demask.py           two-person unmasking with audit log
   logs.py             allow-list JSON logger
-  sample.py           synthetic PPP-shaped data with injected mess
+  sample.py           synthetic PPP- and CFPB-shaped data with injected mess and leaks
+  train.py            trains the names/addresses spaCy model on the Gretel train split
   bench.py            accuracy benchmark on Gretel-format labelled data (BR-08 gate)
   cli.py              keygen, sample, run, scrub, bench
 tests/                pytest; synthetic data only

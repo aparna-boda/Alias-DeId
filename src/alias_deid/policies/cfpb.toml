@@ -1,0 +1,90 @@
+# PII classification policy for the CFPB Consumer Complaint Database CSV.
+# Columns from the CFPB field reference (https://cfpb.github.io/api/ccdb/fields.html)
+# plus the three extra columns in the CSV download (narrative, consent, disputed).
+#
+# Allow-list: only columns listed here reach the output; others are dropped.
+# Actions: keep, mask (+ domain), zip3, drop, scan_text (mask PII inside free text).
+
+dataset = "cfpb"
+record_id = "Complaint ID"
+dedupe_key = "Complaint ID"
+unknown_columns = "drop"
+required = ["Complaint ID", "Date received", "Product", "Company"]
+
+[columns."Date received"]
+classification = "internal"
+action = "keep"
+
+[columns.Product]
+classification = "internal"
+action = "keep"
+
+[columns.Sub-product]
+classification = "internal"
+action = "keep"
+
+[columns.Issue]
+classification = "internal"
+action = "keep"
+
+[columns.Sub-issue]
+classification = "internal"
+action = "keep"
+
+[columns."Consumer complaint narrative"]
+classification = "pii"
+action = "scan_text"
+note = "CFPB scrubs narratives to XXXX but names, account fragments and contact details can slip through (BRD BR-06)"
+
+[columns."Company public response"]
+classification = "internal"
+action = "keep"
+
+[columns.Company]
+classification = "public"
+action = "keep"
+note = "Companies must stay readable to compare lenders (BRD BR-04)"
+
+[columns.State]
+classification = "public"
+action = "keep"
+
+[columns."ZIP code"]
+classification = "quasi_identifier"
+action = "zip3"
+note = "CFPB publishes 5 digits, 3 digits or nothing; cut to 3 digits like PPP (BRD C-02)"
+
+[columns.Tags]
+classification = "special_category"
+action = "drop"
+note = "'Older American' reveals age 62+, 'Servicemember' reveals military status; not needed"
+
+[columns."Consumer consent provided?"]
+classification = "internal"
+action = "keep"
+
+[columns."Submitted via"]
+classification = "internal"
+action = "keep"
+
+[columns."Date sent to company"]
+classification = "internal"
+action = "keep"
+
+[columns."Company response to consumer"]
+classification = "internal"
+action = "keep"
+
+[columns."Timely response?"]
+classification = "internal"
+action = "keep"
+
+[columns."Consumer disputed?"]
+classification = "internal"
+action = "keep"
+
+[columns."Complaint ID"]
+classification = "quasi_identifier"
+action = "mask"
+domain = "cfpb_complaint_id"
+note = "Public ID that links back to the published complaint and its narrative; masked so it cannot be looked up"

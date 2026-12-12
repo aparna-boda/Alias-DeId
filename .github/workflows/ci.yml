@@ -25,3 +25,5 @@ jobs:
           eval "$(alias-deid keygen --key-id ci 2>/dev/null)"
           alias-deid sample --rows 2000 --out data/sample
           alias-deid run data/sample/*.csv --out output
+          alias-deid sample --dataset cfpb --rows 2000 --out data/cfpb
+          alias-deid run data/cfpb/*.csv --policy cfpb --out output/cfpb

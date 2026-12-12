@@ -63,6 +63,8 @@ Five datasets move through the system. Only the masked output is visible to anal
 | Run report | JSON, one per run | `reports/` | Data team, auditors | Audit period |
 | Demask audit log | Append-only JSON Lines | `audit/` (write-once storage in cloud) | Compliance, auditors | Audit period |
 
+**CFPB complaints** use the same five datasets; the masked output keeps categories, company, state, dates and responses, masks the complaint ID, cuts ZIP to 3 digits, drops Tags, and scrubs the narrative.
+
 **Masked output columns (PPP):** the policy's `keep`, `mask` and `zip3` columns in input order. Masked columns hold aliases such as `al1.k2026.vQHKcSH3...`; ZIP codes look like `021XX`. Special-category columns are absent.
 
 **Run report fields:** `dataset`, `key_id`, `files`, `rows_in`, `rows_out`, `rows_quarantined`, `duplicates_removed`, `quarantine_reasons` (count per reason code), `masked_values` (count per column), `text_detections` (count per PII type), `columns_dropped`, `unknown_columns`, `reconciled`, `seconds`.
@@ -145,13 +147,14 @@ Each row passes through six stages in order. Every row ends in exactly one of th
     - Unknown columns are dropped (`unknown_columns = "drop"`) or stop the run (`"fail"`).
     - All files in one run must produce the same output columns, or the run stops.
     - A row with more values than the header goes to quarantine as `bad_format:extra_fields`.
-2. **Clean and validate** (PPP rules).
+2. **Clean and validate** (per dataset; PPP rules below, CFPB rules after them).
     - Required fields present: LoanNumber, BorrowerName, BorrowerState, InitialApprovalAmount, ServicingLenderName.
     - LoanNumber digits only; state two letters, upper-cased.
     - ZIP: 3–5 digits or ZIP+4, padded back to 5 digits (spreadsheets drop leading zeros).
     - Amounts: `$` and commas removed, must be a number and not negative, stored with 2 decimals.
     - Dates: `MM/DD/YYYY` or `YYYY-MM-DD`, stored as ISO dates.
     - JobsReported: whole number. Borrower name spaces collapsed.
+    - CFPB: Complaint ID digits only; dates `MM/DD/YYYY`, `MM/DD/YY` or ISO, stored as ISO; state two letters; ZIP accepted as 5 digits, 3 digits + `XX`, or blank (the CFPB publishes all three).
 3. **Quarantine.** Any failed check sends the row, with all its reason codes, to the quarantine file. It never reaches analysts.
 4. **De-duplicate.** The first row for each `LoanNumber` is kept; later copies are counted as duplicates. v0.1 holds seen keys in memory; the Spark version uses a distributed `dropDuplicates`.
 5. **Apply policy.** Per column: `keep`, `mask` (alias in its domain), `zip3` (`02134` → `021XX`), `drop` (column removed), or `scan_text` (detection, then span masking).
@@ -299,7 +302,7 @@ The pipeline runs monthly and must finish before the 5th (NFR-01). Scheduling an
 | BR-03 | `zip3` action; suppression planned | `test_end_to_end` | Partly built |
 | BR-04 | Policy `keep` on lender columns | `test_end_to_end` | Built |
 | BR-05 | AES-SIV + domains + normalisation | `test_same_value_same_alias`, `test_end_to_end` | Built |
-| BR-06 | `scan_text` + regex; NER planned | `test_detect.py` | Partly built |
+| BR-06 | CFPB policy: narrative `scan_text` with regex, structure, trained NER (optional Presidio) | `test_cfpb.py`, `test_detect.py` | Built |
 | BR-07 | Regex rules; LoanNumber masked | `test_detect.py` | Built |
 | BR-08 | `bench.py` gate; detectors in `detect.py`, `structured.py` | `test_bench.py`, `test_detect.py`, `test_structured.py` | Names 79.7%, addresses 86.8%; gate not yet met |
 | BR-09 | `DemaskService` | `test_two_person_reveal` | Built |

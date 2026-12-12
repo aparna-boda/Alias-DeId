@@ -449,7 +449,8 @@ _NAME_CUE = re.compile(
     r"(?:\b(?:Dear|Attn\.?:?|Attention:?|(?<![A-Za-z] )(?<![A-Za-z])(?:Name|Full name):|Customer:|Client:|Borrower:|"
     r"Co-borrower:|Applicant:|Account holder:|Cardholder:|Beneficiary:|Payee:|Employee:|"
     r"Signed by|signed by|Prepared by|prepared by|Authorized by|authorized by|"
-    r"Approved by|approved by|Submitted by|submitted by|Contact:|To:|From:)"
+    r"Approved by|approved by|Submitted by|submitted by|Contact:|To:|From:|"
+    r"[Mm]y name is|[Mm]y full name is)"
     r"|(?:Sincerely|Regards|Best regards|Kind regards|Respectfully|Thank you),?\s*\n)"
     rf"[ \t]*({_FULL_NAME})"
 )

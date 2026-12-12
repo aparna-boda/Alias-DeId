@@ -13,7 +13,7 @@ from .keys import KeyRing, KeyRingError, generate_key
 from .masking import Masker
 from .pipeline import ReconciliationError, SchemaError, run
 from .policy import PolicyError, load_policy
-from .sample import write_sample
+from .sample import write_cfpb_sample, write_sample
 
 
 def _masker() -> Masker:
@@ -28,7 +28,11 @@ def cmd_keygen(args: argparse.Namespace) -> int:
 
 
 def cmd_sample(args: argparse.Namespace) -> int:
-    for p in write_sample(Path(args.out), n=args.rows, seed=args.seed):
+    if args.dataset == "cfpb":
+        paths, _ = write_cfpb_sample(Path(args.out), n=args.rows)
+    else:
+        paths = write_sample(Path(args.out), n=args.rows, seed=args.seed)
+    for p in paths:
         print(p)
     return 0
 
@@ -36,7 +40,8 @@ def cmd_sample(args: argparse.Namespace) -> int:
 def cmd_run(args: argparse.Namespace) -> int:
     policy = load_policy(args.policy)
     inputs = [Path(p) for p in args.inputs]
-    report = run(inputs, policy, _masker(), Path(args.out))
+    names = [n.strip() for n in args.detectors.split(",") if n.strip()]
+    report = run(inputs, policy, _masker(), Path(args.out), detectors=bench.build_detectors(names))
     print(
         json.dumps(
             {
@@ -124,12 +129,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", default="data/sample")
     s.add_argument("--rows", type=int, default=1000)
     s.add_argument("--seed", type=int, default=7)
+    s.add_argument("--dataset", choices=["ppp", "cfpb"], default="ppp")
     s.set_defaults(func=cmd_sample)
 
     r = sub.add_parser("run", help="clean, quarantine, de-duplicate and mask CSV files")
     r.add_argument("inputs", nargs="+")
     r.add_argument("--policy", default="ppp")
     r.add_argument("--out", default="output")
+    r.add_argument(
+        "--detectors", default="regex", help="for free-text columns: regex,presidio,trained"
+    )
     r.set_defaults(func=cmd_run)
 
     b = sub.add_parser("bench", help="measure detection recall/precision on labelled data")

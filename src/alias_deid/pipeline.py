@@ -11,17 +11,17 @@ import csv
 import json
 import time
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import logs
-from .clean import clean_ppp_row
-from .detect import RegexDetector, scrub_text
+from .clean import clean_cfpb_row, clean_ppp_row
+from .detect import Detector, RegexDetector, scrub_text
 from .masking import Masker
 from .policy import Policy
 
-CLEANERS = {"ppp": clean_ppp_row}
+CLEANERS = {"ppp": clean_ppp_row, "cfpb": clean_cfpb_row}
 
 
 class ReconciliationError(Exception):
@@ -61,9 +61,9 @@ def apply_policy(
     out_cols: list[str],
     masked: Counter[str],
     detections: Counter[str],
+    detectors: Sequence[Detector] = (RegexDetector(),),
 ) -> dict[str, str]:
     out: dict[str, str] = {}
-    detectors = (RegexDetector(),)
     for col in out_cols:
         rule = policy.columns[col]
         value = row.get(col, "")
@@ -94,7 +94,10 @@ def run(
     masker: Masker,
     out_dir: Path,
     encoding: str = "utf-8-sig",
+    detectors: Sequence[Detector] | None = None,
 ) -> RunReport:
+    """Run the pipeline. `detectors` scan free-text columns (default: regex rules)."""
+    detectors = tuple(detectors) if detectors else (RegexDetector(),)
     start = time.monotonic()
     out_dir = Path(out_dir)
     (out_dir / "masked").mkdir(parents=True, exist_ok=True)
@@ -155,7 +158,9 @@ def run(
                         report.duplicates_removed += 1
                         continue
                     seen.add(key)
-                m_writer.writerow(apply_policy(row, policy, masker, out_cols, masked, detections))
+                m_writer.writerow(
+                    apply_policy(row, policy, masker, out_cols, masked, detections, detectors)
+                )
                 report.rows_out += 1
 
     report.columns_dropped = sorted(c for c, r in policy.columns.items() if r.action == "drop")
