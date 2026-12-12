@@ -42,6 +42,7 @@ ROWS = [
         (".", None),
         as_json=True,
     ),
+    doc(("Payment approved for ", None), ("Leah Kim", "name"), (" today.", None)),
     doc(("Hola ", None), ("Juan Pérez", "name"), language="Spanish"),
 ]
 
@@ -55,23 +56,23 @@ def test_parse_spans_accepts_list_and_json_string():
 
 
 def test_language_filter():
-    assert len(list(bench.records_from_rows(ROWS, language="English"))) == 2
-    assert len(list(bench.records_from_rows(ROWS, language=None))) == 3
+    assert len(list(bench.records_from_rows(ROWS, language="English"))) == 3
+    assert len(list(bench.records_from_rows(ROWS, language=None))) == 4
 
 
 def test_regex_baseline_scores():
     records = bench.records_from_rows(ROWS, language="English")
     report = bench.evaluate(records, [RegexDetector()])
 
-    assert report.documents == 2
+    assert report.documents == 3
     labels = report.labels
     # Structured identifiers are caught by regex
     assert labels["email"]["recall"] == 1.0
     assert labels["phone_number"]["recall"] == 1.0
     assert labels["credit_card_number"]["recall"] == 1.0
-    # Street addresses have their own regex; names need NER
+    # Street addresses have their own regex; names only after a cue word ("Dear")
     assert labels["street_address"]["recall"] == 1.0
-    assert labels["name"]["recall"] == 0.0
+    assert labels["name"]["recall"] == 0.5
     # BR-08 gate fails on regex alone because of names
     assert report.gate["street_address"]["passed"] is True
     assert report.gate["names"]["passed"] is False
@@ -96,7 +97,9 @@ class FakeNer:
 
 
 def test_gate_passes_when_names_and_addresses_caught():
-    ner = FakeNer([("Maria Alvarez", "PERSON"), ("12 Harbor Lane", "LOCATION")])
+    ner = FakeNer(
+        [("Maria Alvarez", "PERSON"), ("Leah Kim", "PERSON"), ("12 Harbor Lane", "LOCATION")]
+    )
     report = bench.evaluate(bench.records_from_rows(ROWS), [RegexDetector(), ner])
     # BR-08 gate passes once names and addresses are caught
     assert report.gate["names"]["recall"] == 1.0
@@ -106,7 +109,7 @@ def test_gate_passes_when_names_and_addresses_caught():
 
 
 def test_partial_coverage_below_threshold_is_a_miss():
-    ner = FakeNer([("Maria", "PERSON")])  # 5 of 13 characters
+    ner = FakeNer([("Leah", "PERSON")])  # 4 of 8 characters
     report = bench.evaluate(bench.records_from_rows(ROWS), [ner])
     assert report.labels["name"]["caught"] == 0
     loose = bench.evaluate(bench.records_from_rows(ROWS), [ner], coverage=0.3)

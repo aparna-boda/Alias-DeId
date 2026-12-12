@@ -436,7 +436,113 @@ _EURO = (
 )
 _PO_BOX = r"\bP\.?\s?O\.?\s*Box\s+\d{1,6}(?:{tail})?".replace("{tail}", _US_TAIL)
 
+# --- Names -------------------------------------------------------------------
+# Names after a cue word ("Dear", "Attn:", "Signed by", "Sincerely,") are found
+# by pattern; NER models often miss them in formal letters and forms.
+_TITLE = r"(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Sir|Dame|Rev|Hon)\.?"
+_NAME_TOKEN = (
+    r"(?:(?:Mc|Mac|O'|D'|De|Di|La|Le|Van|Von)?[A-Z][a-z]+(?:[-'][A-Z]?[a-z]+)*(?![A-Za-z])"
+    r"|[A-Z]\.)"
+)
+_FULL_NAME = rf"(?:{_TITLE}\s+)?{_NAME_TOKEN}(?:[ \t]+{_NAME_TOKEN}){{0,3}}"
+_NAME_CUE = re.compile(
+    r"(?:\b(?:Dear|Attn\.?:?|Attention:?|Name:|Full name:|Customer:|Client:|Borrower:|"
+    r"Co-borrower:|Applicant:|Account holder:|Cardholder:|Beneficiary:|Payee:|Employee:|"
+    r"Signed by|signed by|Prepared by|prepared by|Authorized by|authorized by|"
+    r"Approved by|approved by|Submitted by|submitted by|Contact:|To:|From:)"
+    r"|(?:Sincerely|Regards|Best regards|Kind regards|Respectfully|Thank you),?\s*\n)"
+    rf"[ \t]*({_FULL_NAME})"
+)
+_HONORIFIC_BEFORE = re.compile(rf"(?:\b{_TITLE}[ \t]+)$")
+_EXTEND_AFTER = re.compile(rf"^(?:[ \t]+{_NAME_TOKEN}){{1,2}}(?=[\s,.;:)!?]|$)")
+_SUFFIX_AFTER = re.compile(r"^,?[ \t]+(?:Jr|Sr|II|III|IV|PhD|MD|Esq|CPA)\b\.?")
+# Words that show a capitalised phrase is not a person ("Dear Customer",
+# "To: The Board", "From: Acme Bank").
+_NOT_NAME_WORDS = {
+    "The",
+    "This",
+    "That",
+    "On",
+    "In",
+    "At",
+    "For",
+    "From",
+    "To",
+    "And",
+    "Or",
+    "But",
+    "We",
+    "Our",
+    "Your",
+    "All",
+    "Valued",
+    "Customer",
+    "Customers",
+    "Client",
+    "Clients",
+    "Sir",
+    "Madam",
+    "Team",
+    "Board",
+    "Committee",
+    "Department",
+    "Support",
+    "Service",
+    "Services",
+    "Manager",
+    "Officer",
+    "Member",
+    "Members",
+    "Holder",
+    "Inc",
+    "LLC",
+    "Ltd",
+    "Corp",
+    "Company",
+    "Bank",
+    "Group",
+    "Street",
+    "Account",
+    "Finance",
+    "Financial",
+    "Credit",
+    "Union",
+    "Fund",
+    "Trust",
+    "Partners",
+    "Holdings",
+    "Capital",
+    "Insurance",
+}
+
+
+def _looks_like_name(phrase: str) -> bool:
+    words = [w.rstrip(".,") for w in phrase.split()]
+    return bool(words) and not any(w in _NOT_NAME_WORDS for w in words)
+
+
+def expand_name(text: str, start: int, end: int) -> tuple[int, int]:
+    """Widen a person span to a leading title, middle initials and suffixes.
+
+    "Mr. John A. Smith Jr." is one name; a model that tags only "John" would
+    otherwise leave most of it visible.
+    """
+    m = _HONORIFIC_BEFORE.search(text[max(0, start - 8) : start])
+    if m:
+        start -= len(m.group())
+    m = _EXTEND_AFTER.match(text[end : end + 40])
+    if m and _looks_like_name(m.group()):
+        end += len(m.group())
+    m = _SUFFIX_AFTER.match(text[end : end + 8])
+    if m:
+        end += len(m.group())
+    elif re.search(r"\b(?:Jr|Sr)$", text[start:end]) and text[end : end + 1] == ".":
+        end += 1  # "James O'Neil Jr." where the name tokens already took "Jr"
+    return start, end
+
+
 _PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
+    ("PERSON", _NAME_CUE, 15),
     ("ADDRESS", re.compile(_STREET), 32),
     ("ADDRESS", re.compile(_EURO), 32),
     ("ADDRESS", re.compile(_PO_BOX, re.IGNORECASE), 32),
@@ -463,8 +569,13 @@ class RegexDetector:
             for m in pattern.finditer(text):
                 if kind == "CARD" and not luhn_ok(re.sub(r"\D", "", m.group())):
                     continue
-                if kind == "ACCOUNT":
-                    spans.append(Span(m.start(1), m.end(1), kind, prio))
+                if kind in ("ACCOUNT", "PERSON"):
+                    s, e = m.start(1), m.end(1)
+                    if kind == "PERSON":
+                        if not _looks_like_name(text[s:e]):
+                            continue
+                        s, e = expand_name(text, s, e)
+                    spans.append(Span(s, e, kind, prio))
                 elif kind == "ADDRESS":
                     end = m.start() + len(m.group().rstrip(".,; \n"))
                     spans.append(Span(m.start(), end, kind, prio))
@@ -499,9 +610,15 @@ class PresidioDetector:
 
     def detect(self, text: str) -> list[Span]:  # pragma: no cover - needs model download
         results = self._engine.analyze(text=text, entities=list(self.ENTITIES), language="en")
-        return [
-            Span(r.start, r.end, r.entity_type, 10) for r in results if r.score >= self._threshold
-        ]
+        spans = []
+        for r in results:
+            if r.score < self._threshold:
+                continue
+            s, e = (r.start, r.end)
+            if r.entity_type == "PERSON":
+                s, e = expand_name(text, s, e)
+            spans.append(Span(s, e, r.entity_type, 10))
+        return spans
 
 
 def resolve_overlaps(spans: Iterable[Span]) -> list[Span]:

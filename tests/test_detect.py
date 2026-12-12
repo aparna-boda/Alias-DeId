@@ -102,3 +102,38 @@ def test_scrub_masks_address(masker):
     assert "[ADDRESS:al1.k1." in out
     assert "Pine Road" not in out and "93721" not in out
     assert counts == {"ADDRESS": 1}
+
+
+def person_spans(text):
+    spans = resolve_overlaps(RegexDetector().detect(text))
+    return [text[s.start : s.end] for s in spans if s.kind == "PERSON"]
+
+
+def test_names_after_cue_words():
+    # BR-08: names in letters and forms are found by their cue words
+    assert person_spans("Dear Mr. John A. Smith,\nThank you.") == ["Mr. John A. Smith"]
+    assert person_spans("Sincerely,\nPriya Nguyen\nSenior Analyst") == ["Priya Nguyen"]
+    assert person_spans("Borrower: James O'Neil Jr.") == ["James O'Neil Jr."]
+    assert person_spans("Signed by McKenzie Brown on 3/4") == ["McKenzie Brown"]
+
+
+def test_cue_words_without_a_person_are_ignored():
+    for text in ("Dear Customer,", "To: The Board", "From: Acme Bank", "Dear Valued Client,"):
+        assert person_spans(text) == [], text
+
+
+def test_expand_name_adds_title_initials_and_suffix():
+    from alias_deid.detect import expand_name
+
+    text = "Our client Mr. John A. Smith Jr. paid."
+    i = text.index("John")
+    assert text[slice(*expand_name(text, i, i + 4))] == "Mr. John A. Smith Jr."
+    text = "Payment from John at Acme Bank"
+    i = text.index("John")
+    assert text[slice(*expand_name(text, i, i + 4))] == "John"
+
+
+def test_scrub_masks_person(masker):
+    out, counts = scrub_text("Dear Leah Kim, your card is ready.", masker)
+    assert "[PERSON:al1.k1." in out and "Leah" not in out
+    assert counts == {"PERSON": 1}
